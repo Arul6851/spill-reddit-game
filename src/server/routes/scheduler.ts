@@ -6,7 +6,11 @@ import { dayOffset, redditApi } from '../core/platform';
 
 export const scheduler = new Hono();
 
-/** 00:05 UTC every day: close yesterday, post today, pin the results comment. */
+/**
+ * Every hour at :05. The first run after 00:00 UTC closes yesterday, posts today and pins the
+ * results comment. Later runs find that done, or finish what a failed run left, so a missed post
+ * appears within the hour whatever time zone the scheduler keeps.
+ */
 scheduler.post('/daily', async (c) => {
   const now = Date.now();
   try {

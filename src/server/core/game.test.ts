@@ -172,6 +172,28 @@ void test('the daily job is safe to run twice, closes yesterday and moves the si
   assert.ok(desk2.id !== desk1.id);
 });
 
+void test('the next hourly run finishes what a failed run left', async () => {
+  const store = memoryStore();
+  const r = fakeReddit();
+  const create = r.api.createPost;
+  r.api.createPost = () => Promise.reject(new Error('Reddit is down'));
+  await assert.rejects(runDailyJob(store, r.api, DAY1, 0));
+  r.api.createPost = create;
+  const later = await runDailyJob(store, r.api, DAY1 + HOUR, 0);
+  assert.equal(later.created, true);
+  assert.equal(r.posts.length, 1);
+  assert.equal(r.comments.filter((c) => c.pin).length, 1);
+
+  // A failed pinned comment is added by the next run too.
+  const comment = r.api.comment;
+  r.api.comment = () => Promise.reject(new Error('Reddit is down'));
+  await assert.rejects(runDailyJob(store, r.api, DAY1 + DAY, 0));
+  r.api.comment = comment;
+  await runDailyJob(store, r.api, DAY1 + DAY + HOUR, 0);
+  assert.equal(r.posts.length, 2);
+  assert.equal(r.comments.filter((c) => c.pin).length, 2);
+});
+
 void test('streaks count consecutive daily desks', async () => {
   const store = memoryStore();
   const r = fakeReddit();

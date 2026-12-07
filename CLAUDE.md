@@ -22,7 +22,7 @@ Update this section whenever a gate passes. A new session starts from here.
   - Checked in the installed packages: `redis.set(key, value, { nx: true })` exists, so does `hSetNX`. There is no `zCount` or `zRevRank`. Redis and the Reddit API are enabled automatically when `devvit.json` has a `post` block, so no `permissions` entry is needed for them.
   - `devvit upload` installs on the subreddit only the first time. After every later upload run `npx devvit install <subreddit>`, or the subreddit keeps running the last playtest build and the old cron.
   - Still unknown: whether other accounts and logged-out visitors can open an unpublished app's posts. Check at M3 with a second account.
-  - Not yet seen on Reddit: the 00:05 UTC cron firing (first run 05:35 IST on 8 Dec; look for `[spill] daily job ran at`), the share reply, and the closing reply. Unit tests cover their logic.
+  - Not yet seen on Reddit: the hourly cron firing (look for `[spill] daily job ran at` at :05 past each hour), the share reply, and the closing reply. Unit tests cover their logic. The first new daily post is due at 00:05 UTC on 9 Dec (05:35 IST): until then it is still day 1, so runs only find the day 1 post.
   - Desktop preview: `npm run build`, then `node tools/preview/server.mjs . 5199` (real server core, in-memory Redis, seeded players), then `node tools/preview/shoot.mjs <outDir> tools/preview/example-steps.json` for 360 x 740 screenshots in headless Chrome. Pages take `?user=t2_x` (or `anon`) and `?post=t3_x`.
 
 ## Deadline
@@ -110,7 +110,7 @@ Agreed 8 Dec 2026, when the owner handed the build over ("do what is best to win
 - "Players today" rank and percent come from a 12-bucket score histogram in `stats:{deskId}`, because Redis here has no `zCount` or `zRevRank`.
 - One idempotent "make sure today's post exists" function serves the install trigger, the daily job and the menu action.
 - The pinned comment's id is stored in `post:{postId}`.
-- Cron time zone is not documented: log the time the job runs at M4 and check it is 00:05 UTC.
+- Cron time zone is not documented: log the time the job runs at M4 and check it is 00:05 UTC. Superseded on 8 Dec (03:10 IST): the job now runs every hour at :05 (`5 * * * *`). It works out the day from UTC itself and every step is idempotent, so the first run after 00:00 UTC does the day's work, later runs finish anything a failed run left, and the scheduler's time zone no longer matters.
 - Day offset is a subreddit number setting, default 0. Check the installed value at M9.
 - No-scroll CSS applies to the game entry only, not the feed card.
 - First-visit hint: localStorage at M2, the player's server record from M3 on.
@@ -123,3 +123,4 @@ Agreed 8 Dec 2026 overnight, under "aim for the main prize":
 - The result view hides the steps line and pips; "Make a desk" sits in its header for logged-in players with a scored attempt.
 - M5 decision (8 Dec, 02:40 IST): 3D is the default. Screenshots of every state (intro, napkins, spill, push-in, result, heatmap, perfect save, both cat tricks, all 36 desks) look clearly better than 2D. The game waits up to 1.5 s for the 3D chunk (148 KB gzipped, game view only) alongside the desk data, else it uses 2D. No WebGL, a lost context, or a median frame over 50 ms also switch to 2D without a word. The editor stays 2D. Tiles in 3D are about 46 by 40 px at 360 px wide (camera 60 degrees above the desk), a little under 44 px tall; the whole tile is the tap target. To go back to 2D everywhere, make `webgl()` in `game.tsx` return false.
 - Every desk had its puddle on the top edge and the laptop near the bottom. The generator now turns or mirrors desk N by the (N-1) mod 8 symmetry of the square, so the coffee comes from the top, bottom, right and left in turn. Counts, best scores and best layouts are unchanged (checked by solving every desk again). Day 1 is untouched. The laptop can now lie across two tiles one above the other; the 2D art draws it turned.
+- On a daily post from an earlier day, the result card says "on this desk" instead of "today", and the feed card leaves out "today" and the next-desk time. The init payload carries the current day number (`today`) for this.

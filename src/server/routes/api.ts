@@ -17,6 +17,7 @@ api.get('/init', async (c) => {
     const username = userId ? (context.username ?? (await reddit.getCurrentUsername()) ?? null) : null;
     const data = await loadInit(redis, { postId, userId, username, now: Date.now(), offset: await dayOffset() });
     if (data.madeToday) data.madeToday = postUrl(data.madeToday);
+    if (data.todayPost) data.todayPost = postUrl(data.todayPost);
     return c.json<InitResponse>(data);
   } catch (error) {
     console.error(`[spill] init failed for ${postId}`, error);

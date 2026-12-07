@@ -172,12 +172,13 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
   const today = dayNumber(input.now, input.offset);
   const post = await getPost(store, input.postId, today);
   const desk = await loadDesk(store, post);
-  const [sign, stats, user, mine, made] = await Promise.all([
+  const [sign, stats, user, mine, made, todayPost] = await Promise.all([
     readSign(store),
     store.hGetAll(keys.stats(desk.id)),
     input.userId ? store.hGetAll(keys.user(input.userId)) : Promise.resolve(undefined),
     input.userId ? readAttempt(store, desk.id, input.userId) : Promise.resolve(null),
     input.userId ? store.hGet(keys.made(input.userId), String(today)) : Promise.resolve(undefined),
+    store.get(keys.dailyPost(today)),
   ]);
   const record = toRecord(user, today);
   const result = mine && input.userId ? await buildResult(store, desk, mine.attempt, mine.shared, input.userId, today) : null;
@@ -200,6 +201,7 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
     record,
     result,
     madeToday: made && made.startsWith('t3_') ? made : null,
+    todayPost: todayPost && todayPost !== input.postId ? todayPost : null,
   };
 }
 

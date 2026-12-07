@@ -108,6 +108,7 @@ http
         if (url.pathname === '/api/init') {
           out = await game.loadInit(store, { postId, userId, username: userId ? 'preview_user' : null, now: NOW, offset });
           if (out.madeToday) out.madeToday = link(out.madeToday);
+          if (out.todayPost) out.todayPost = link(out.todayPost);
         } else if (url.pathname === '/api/desk') {
           const r = await game.makeCommunityDesk(store, api, { userId, username: (userId ?? 'x').replace('t2_', ''), grid: body.grid, now: NOW, offset });
           out = 'error' in r ? { type: 'error', message: r.error, ...(r.postId ? { url: link(r.postId) } : {}) } : { type: 'made', postId: r.postId, url: link(r.postId) };

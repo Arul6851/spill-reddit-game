@@ -81,6 +81,8 @@ export type InitResponse = {
   result: ResultPayload | null;
   /** Link to the desk this player made today, if any. */
   madeToday: string | null;
+  /** Link to today's daily post, when this post is another one and today's exists. */
+  todayPost: string | null;
 };
 
 export type SubmitRequest = { napkins: number[] };

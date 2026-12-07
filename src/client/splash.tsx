@@ -3,7 +3,7 @@ import './index.css';
 import { StrictMode, useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { requestExpandedMode } from '@devvit/web/client';
+import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import type { InitResponse } from '../shared/api';
 import { C, Cup, Laptop, Paw } from './art';
 import { deskTitle, PITCH } from './copy';
@@ -86,6 +86,11 @@ export const Splash = () => {
       <div className="mt-3">
         <Sign days={data ? data.sign.daysSince : null} compact />
       </div>
+      {data?.todayPost && (
+        <button className="btn btn-secondary btn-small mx-auto mt-3" onClick={() => navigateTo(data.todayPost!)}>
+          Today's desk: day {data.today}
+        </button>
+      )}
       <div className="mt-auto pt-3">
         <button className="btn btn-primary w-full text-[20px]" style={{ minHeight: 54 }} onClick={open}>
           {r ? 'See your result' : 'Play'}

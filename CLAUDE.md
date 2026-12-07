@@ -8,12 +8,14 @@ The full spec is imported here and is the source of truth: @SPILL_BRIEF.md
 
 Update this section whenever a gate passes. A new session starts from here.
 
-- Current step: M0, waiting for the owner to run `npx devvit init`, start the playtest and confirm a template post opens on a phone
+- Current step: M1 work is done (all section 4 tests pass). The M0 gate is still open: the app is not registered, so nothing has run inside Reddit yet.
 - Last gate passed: none
 - Notes for the next session:
   - The template (reddit/devvit-template-react at a080d86, devvit 0.15.4) is in place and its dependencies are installed. Type check, lint, tests and build all pass on Node 26.14.0.
-  - The app is not registered yet. `devvit.json` and `package.json` still say `<% name %>` on purpose: `npx devvit init` fills them in. Do not edit them by hand.
-  - `devvit-mcp` is configured in `.mcp.json` but was "Pending approval" in the M0 session, so the docs were read from https://developers.reddit.com/docs/llms.txt and the installed packages instead.
+  - The app is not registered yet. `devvit.json` and `package.json` still say `<% name %>` on purpose: `npx devvit init` fills them in. Do not edit them by hand. Init needs the owner once in a browser (developers.reddit.com/new); the code it returns also logs the CLI in.
+  - `devvit-mcp` is connected, but its `devvit_search` tool fails on Node 26: its `better-sqlite3` has no build for Node 26 and there is no C++ compiler here. It would need Node 24 (the template's `.nvmrc`). Until then, docs come from https://developers.reddit.com/docs/llms.txt and the installed packages.
+  - M1 changed two template tsconfigs, both needed: `tools/tsconfig.shared.json` turns off `noUncheckedIndexedAccess` (engine.ts has 19 index-access errors under it; editing the engine was not allowed), adds Node types and `rewriteRelativeImportExtensions` (for the test's `./engine.ts` import). `tools/tsconfig.server.json` includes `*.json` so `desks.json` can be imported.
+  - `tsc --build` skips files moved in with an old timestamp. If a moved file seems unchecked, touch it.
   - The template's `AGENTS.md` and `README.md` are stale (they name tRPC and scripts that do not exist). Trust `package.json` and the code.
   - Checked in the installed packages: `redis.set(key, value, { nx: true })` exists, so does `hSetNX`. There is no `zCount` or `zRevRank`. Redis and the Reddit API are enabled automatically when `devvit.json` has a `post` block, so no `permissions` entry is needed for them.
   - `devvit upload` installs on the subreddit only the first time. After every later upload run `npx devvit install <subreddit>`, or the subreddit keeps running the last playtest build and the old cron.
@@ -78,13 +80,14 @@ From the template:
 - `public/`: static files copied into the client build.
 - `tools/`: the tsconfig files for the four TypeScript projects (client, server, shared, vite).
 - `dist/`: build output, not committed.
-- Still in the repo root until M1: `engine.ts`, `desks.json`, `generate-desks.ts`.
 
-Planned additions:
+Spill's own files:
 
-- `src/shared/engine.ts` and `src/shared/engine.test.ts`
-- `desks.json` on the server side only, under `src/server/`
-- `tools/generate-desks.ts`
+- `src/shared/engine.ts`: every game rule. `src/shared/engine.test.ts`: the section 4 expectations.
+- `src/server/desks.json`: the 36 desks with their answers. Server only.
+- `src/server/core/desk.ts`: the day rule (`dayNumber`), the full desk for a day (`deskForDay`, server only), and `todaysDesk()`, which returns the desk without its answer. `TRICKS_ENABLED` lives here.
+- `tools/generate-desks.ts`: makes more desks. Run from the repo root; it overwrites `src/server/desks.json`.
+- `docs/`: the owner's brainstorming exports and hackathon checklist. Not part of the app, not committed.
 
 ## Decisions
 

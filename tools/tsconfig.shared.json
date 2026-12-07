@@ -3,6 +3,10 @@
   "compilerOptions": {
     "lib": ["WebWorker", "ES2023"],
 
+    "noUncheckedIndexedAccess": false,
+    "types": ["node"],
+    "rewriteRelativeImportExtensions": true,
+
     "outDir": "../dist/types/shared",
 
     "tsBuildInfoFile": "../dist/types/shared/tsconfig.tsbuildinfo",

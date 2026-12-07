@@ -1,7 +1,8 @@
 /**
  * Builds desks.json: a playlist of desks that have been checked by trying every layout.
  *
- * Run:  node generate-desks.ts [plainCount] [twoCupsCount] [lateCupCount]
+ * Run from the repo root:  node tools/generate-desks.ts [plainCount] [twoCupsCount] [lateCupCount]
+ * It overwrites src/server/desks.json.
  * (Recent Node 22 runs .ts files directly. On older versions add
  * --experimental-strip-types, or compile it first. Fix the import paths if you move the files.)
  *
@@ -12,8 +13,8 @@
  *   - placing napkins one at a time, each time taking the best single move, does not find the best layout.
  */
 import { writeFileSync } from 'node:fs';
-import { W, TILES, simulate, solve } from './engine.ts';
-import type { Puzzle, Solution } from './engine.ts';
+import { W, TILES, simulate, solve } from '../src/shared/engine.ts';
+import type { Puzzle, Solution } from '../src/shared/engine.ts';
 
 type Kind = 'plain' | 'two-cups' | 'late-cup';
 
@@ -166,6 +167,6 @@ while (plain.length || two.length || late.length) {
   day++;
 }
 
-writeFileSync('desks.json', JSON.stringify({ version: 1, width: W, height: TILES / W, desks: playlist }, null, 1));
+writeFileSync(new URL('../src/server/desks.json', import.meta.url), JSON.stringify({ version: 1, width: W, height: TILES / W, desks: playlist }, null, 1));
 console.log('desks: ' + playlist.length + '  seconds: ' + ((Date.now() - t0) / 1000).toFixed(1));
 for (const d of playlist) console.log(d.id + '  ' + d.kind.padEnd(9) + ' best ' + d.best + '  best layouts ' + String(d.bestCount).padStart(2) + ' of ' + d.total + '  ease ' + d.ease);

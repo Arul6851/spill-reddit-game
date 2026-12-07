@@ -49,8 +49,10 @@ After you play, you can make a desk of your own: place the cup, the books and th
 
 ## How it was built
 
-Devvit Web, with React and TypeScript on the client and a Hono server. Every game rule is a pure function in one file, `src/shared/engine.ts`, shared by the client (to animate the spill at once) and the server (to score it). The server checks and scores every layout itself, and a desk's answer never reaches a player who has not played it. Redis holds the attempts, the counts, the heatmap and the sign; the Devvit scheduler closes each day and posts the next. The art is hand-drawn SVG. There are no outside services.
+Devvit Web, with React and TypeScript on the client and a Hono server. Every game rule is a pure function in one file, `src/shared/engine.ts`, shared by the client (to animate the spill at once) and the server (to score it). The server checks and scores every layout itself, and a desk's answer never reaches a player who has not played it. Redis holds the attempts, the counts, the heatmap and the sign; the Devvit scheduler closes each day and posts the next.
+
+The desk is a small 3D scene built with three.js from rounded boxes, cylinders and spheres: no models, no textures. It loads only when the game opens. Phones without WebGL, or too slow for it, get the same desk as hand-drawn SVG. The feed card is SVG only. There are no outside services.
 
 ## Credits
 
-Fredoka, by The Fredoka Project Authors, under the SIL Open Font License 1.1 (`src/client/fonts/OFL.txt`). Everything else is original.
+Fredoka, by The Fredoka Project Authors, under the SIL Open Font License 1.1 (`src/client/fonts/OFL.txt`). three.js and React under the MIT License, and the Devvit client libraries under the BSD 3-Clause License: their notices are in `public/licenses.txt`, which ships with the app. The art, the desks and the words are original.

@@ -8,8 +8,9 @@ The full spec is imported here and is the source of truth: @SPILL_BRIEF.md
 
 Update this section whenever a gate passes. A new session starts from here.
 
-- Current step: M2 (2D game on the client)
-- Last gate passed: M1 (all section 4 tests pass). M0: the playtest runs; the owner's phone check of the template post is pending.
+- Current step: M6 polish and the M5 decision (3D or more 2D polish), then M8 checks and M9.
+- Gates checked on the desktop preview and in unit tests, phone checks pending: M2 (2D game), M3 (server, one scored attempt, counts, heat, record), M4 (posts own desks, daily job, triggers, menu action, sign rule), M7 (desks 3 and 5). Player-made desks (the stretch goal) are built. M1 passed. M0: the playtest runs; the owner's phone check is pending.
+- Live: the day 1 post is t3_1yfd2u3 on r/spilldesk_dev, made by the install/upgrade trigger. Every playtest upload re-runs the trigger and finds it (logged as `[spill] trigger at ...`).
 - Notes for the next session:
   - App: `spilldesk`, owned by u/LibrarianLazy7588. Playtest subreddit: r/spilldesk_dev (created private: the owner must make it public before submitting). Playtest URL: https://www.reddit.com/r/spilldesk_dev/?playtest=spilldesk
   - Repo: https://github.com/Arul6851/spill-reddit-game (private). Push after each commit.
@@ -21,6 +22,8 @@ Update this section whenever a gate passes. A new session starts from here.
   - Checked in the installed packages: `redis.set(key, value, { nx: true })` exists, so does `hSetNX`. There is no `zCount` or `zRevRank`. Redis and the Reddit API are enabled automatically when `devvit.json` has a `post` block, so no `permissions` entry is needed for them.
   - `devvit upload` installs on the subreddit only the first time. After every later upload run `npx devvit install <subreddit>`, or the subreddit keeps running the last playtest build and the old cron.
   - Still unknown: whether other accounts and logged-out visitors can open an unpublished app's posts. Check at M3 with a second account.
+  - Not yet seen on Reddit: the 00:05 UTC cron firing (first run 05:35 IST on 8 Dec; look for `[spill] daily job ran at`), the share reply, and the closing reply. Unit tests cover their logic.
+  - Desktop preview: `npm run build`, then `node tools/preview/server.mjs . 5199` (real server core, in-memory Redis, seeded players), then `node tools/preview/shoot.mjs <outDir> tools/preview/example-steps.json` for 360 x 740 screenshots in headless Chrome. Pages take `?user=t2_x` (or `anon`) and `?post=t3_x`.
 
 ## Deadline
 
@@ -88,6 +91,9 @@ Spill's own files:
 - `src/server/desks.json`: the 36 desks with their answers. Server only.
 - `src/server/core/desk.ts`: the day rule (`dayNumber`), the full desk for a day (`deskForDay`, server only), and `todaysDesk()`, which returns the desk without its answer. `TRICKS_ENABLED` lives here.
 - `tools/generate-desks.ts`: makes more desks. Run from the repo root; it overwrites `src/server/desks.json`.
+- `src/server/core/game.ts`: load, submit, records, player desks. `daily.ts`: the daily job and the sign. `platform.ts`: the Devvit settings and Reddit calls. Routes in `src/server/routes/`.
+- `src/client/Board.tsx` (the desk in SVG), `art.tsx` (hand-drawn pieces), `copy.ts` (section 6 copy), `Editor.tsx` (player desks), `Sign.tsx`.
+- `tools/preview/`: the desktop preview harness (not part of the app).
 - `docs/`: the owner's brainstorming exports and hackathon checklist. Not part of the app, not committed.
 
 ## Decisions
@@ -108,3 +114,9 @@ Agreed 8 Dec 2026, when the owner handed the build over ("do what is best to win
 - No-scroll CSS applies to the game entry only, not the feed card.
 - First-visit hint: localStorage at M2, the player's server record from M3 on.
 - Devvit Journeys is dropped: it needs an extra package and app review, and drops events from unpublished apps.
+
+Agreed 8 Dec 2026 overnight, under "aim for the main prize":
+
+- `TRICKS_ENABLED` is on (M7 done). Days 1 and 2 keep the desks they had with it off.
+- Player-made desks are built ahead of M5, because community-made content is what past winners had. The acceptance rule is `checkPlayerDesk` in `engine.ts`: one puddle of 1 to 3 touching tiles, one laptop (two tiles side by side), phone, notebook and cookie, at most 14 books, 6 steps and 4 napkins, everything gets wet with no napkins, and the best layout saves at least 8. The server checks again, allows one per player per day (`made:{userId}`), keeps the desk in `cdesk:{id}`, posts it as the app account titled `Spill: u/name's desk`, and pins its own results comment. Plays on player desks count in the record but never in the streak or the sign.
+- The result view hides the steps line and pips; "Make a desk" sits in its header for logged-in players with a scored attempt.

@@ -1,7 +1,7 @@
 // Server logic against an in-memory store. Run with `npm run test:unit`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadInit, submitAttempt, keys } from './game.ts';
+import { loadInit, makeCommunityDesk, submitAttempt, keys } from './game.ts';
 import type { Store } from './game.ts';
 import { runDailyJob, signAfter } from './daily.ts';
 import type { RedditApi } from './daily.ts';
@@ -191,4 +191,36 @@ void test('streaks count consecutive daily desks', async () => {
   assert.ok(!('error' in played));
   assert.equal(played.record.streak, 1);
   assert.equal(played.record.bestStreak, 3);
+});
+
+void test('a player desk is checked, posted once a day and plays like any other', async () => {
+  const store = memoryStore();
+  const r = fakeReddit();
+  const grid = '...~~..B..~...N.....C..BB...PB.....BB..LLB.....B.';
+  const bad = await makeCommunityDesk(store, r.api, { userId: 't2_maker', username: 'maker', grid: grid.replace('C', '.'), now: DAY1, offset: 0 });
+  assert.deepEqual(bad, { error: 'Place the cookie.' });
+
+  const made = await makeCommunityDesk(store, r.api, { userId: 't2_maker', username: 'maker', grid, now: DAY1, offset: 0 });
+  assert.ok('postId' in made && !('error' in made));
+  const postId = made.postId;
+  assert.equal(r.posts.at(-1), "Spill: u/maker's desk");
+  assert.equal(r.comments.at(-1)?.text, "Results for u/maker's desk. Share yours below.");
+
+  const again = await makeCommunityDesk(store, r.api, { userId: 't2_maker', username: 'maker', grid, now: DAY1 + HOUR, offset: 0 });
+  assert.equal('error' in again && again.error, 'You already made a desk today. Make another tomorrow.');
+  const tomorrow = await makeCommunityDesk(store, r.api, { userId: 't2_maker', username: 'maker', grid, now: DAY1 + DAY, offset: 0 });
+  assert.ok('postId' in tomorrow && !('error' in tomorrow));
+
+  const init = await loadInit(store, { postId, userId: 't2_player', username: 'player', now: DAY1, offset: 0 });
+  assert.equal(init.kind, 'community');
+  assert.equal(init.author, 'maker');
+  assert.equal(init.desk.grid, grid);
+  assert.equal('bestLayout' in init.desk, false);
+  const res = await submitAttempt(store, { postId, userId: 't2_player', napkins: [5, 11, 15, 17], now: DAY1, offset: 0 });
+  assert.ok(!('error' in res));
+  assert.equal(res.outcome.score, 11);
+  assert.equal(res.rarity.bestCount, 7);
+  assert.equal(res.rarity.total, 40920);
+  // A player desk never moves the streak.
+  assert.equal(res.record.streak, 0);
 });

@@ -1,5 +1,5 @@
 import { dayNumber, deskForDay, postTitle } from './desk.ts';
-import { keys } from './game.ts';
+import { keys, resultsCommentText } from './game.ts';
 import type { Store } from './game.ts';
 
 /** The Reddit calls the daily job needs, wrapped so the job can be tested without Reddit. */
@@ -18,11 +18,11 @@ const num = (v: string | undefined): number => {
 /** How long a half-finished post creation blocks another attempt. */
 const LOCK_MS = 2 * 60 * 1000;
 
-/** Pins "Results for day N" under the post, once. */
-export async function ensurePinnedComment(store: Store, api: RedditApi, postId: string, day: number): Promise<string> {
+/** Pins the results comment under the post, once. */
+export async function ensurePinnedComment(store: Store, api: RedditApi, postId: string, text: string): Promise<string> {
   const existing = await store.hGet(keys.post(postId), 'pinnedCommentId');
   if (existing) return existing;
-  const commentId = await api.comment(postId, `Results for day ${day}. Share yours below.`, true);
+  const commentId = await api.comment(postId, text, true);
   await store.hSet(keys.post(postId), { pinnedCommentId: commentId });
   return commentId;
 }
@@ -31,7 +31,7 @@ export async function ensurePinnedComment(store: Store, api: RedditApi, postId: 
 export async function ensureDailyPost(store: Store, api: RedditApi, day: number, now: number): Promise<{ postId: string; created: boolean } | null> {
   const existing = await store.get(keys.dailyPost(day));
   if (existing) {
-    await ensurePinnedComment(store, api, existing, day);
+    await ensurePinnedComment(store, api, existing, resultsCommentText({ deskId: '', day, kind: 'daily' }));
     return { postId: existing, created: false };
   }
   const lockField = `post:${day}`;
@@ -45,7 +45,7 @@ export async function ensureDailyPost(store: Store, api: RedditApi, day: number,
   await store.hSet(keys.post(postId), { deskId: desk.id, day: String(day), kind: 'daily' });
   await store.set(keys.dailyPost(day), postId);
   await store.hSet(keys.current, { day: String(day), postId, deskId: desk.id });
-  await ensurePinnedComment(store, api, postId, day);
+  await ensurePinnedComment(store, api, postId, resultsCommentText({ deskId: desk.id, day, kind: 'daily' }));
   return { postId, created: true };
 }
 

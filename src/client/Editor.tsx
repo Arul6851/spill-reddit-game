@@ -1,0 +1,203 @@
+// The desk editor: a player lays out their own desk and posts it for the subreddit.
+import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import { navigateTo } from '@devvit/web/client';
+import { checkPlayerDesk, MAX_SCORE, PLAYER_DESK, TILES, W } from '../shared/engine';
+import type { DeskCheck } from '../shared/engine';
+import type { MakeDeskResponse, PublicDesk } from '../shared/api';
+import { Board } from './Board';
+import { Book, C, Cookie, Cup, Laptop, Notebook, Phone } from './art';
+import { fmt } from './copy';
+
+type Tool = '~' | 'B' | 'L' | 'P' | 'N' | 'C' | '.';
+
+const TOOLS: { tool: Tool; name: string; hint: string; icon: ReactNode }[] = [
+  { tool: '~', name: 'Cup', hint: 'The cup spills where you tap. Up to three tiles, side by side.', icon: <Cup x={0} y={0} deg={0} /> },
+  { tool: 'B', name: 'Books', hint: 'Books stop the coffee. Tap a book again to lift it.', icon: <Book x={0} y={0} seed={0} /> },
+  { tool: 'L', name: 'Laptop', hint: 'The laptop takes two tiles side by side. It is worth 5.', icon: <g transform="translate(0 25) scale(0.5)"><Laptop x={0} y={0} /></g> },
+  { tool: 'P', name: 'Phone', hint: 'The phone is worth 3.', icon: <Phone x={0} y={0} /> },
+  { tool: 'N', name: 'Notebook', hint: 'The notebook is worth 2.', icon: <Notebook x={0} y={0} /> },
+  { tool: 'C', name: 'Cookie', hint: 'The cookie is worth 1.', icon: <Cookie x={0} y={0} /> },
+  {
+    tool: '.',
+    name: 'Clear',
+    hint: 'Tap anything to take it off the desk.',
+    icon: (
+      <g transform="rotate(-32 50 50)">
+        <rect x="16" y="33" width="68" height="34" rx="9" fill={C.napkin} stroke={C.ink} strokeWidth="5" />
+        <path d="M43 33h-18a9 9 0 0 0-9 9v16a9 9 0 0 0 9 9h18z" fill={C.lost} stroke={C.ink} strokeWidth="5" strokeLinejoin="round" />
+      </g>
+    ),
+  },
+];
+
+const EMPTY = '.'.repeat(TILES);
+
+/** Puts `tool` on tile `t`. Items are one of each, so placing one moves it. */
+function place(grid: string, t: number, tool: Tool): string {
+  const g = grid.split('');
+  const lift = (i: number) => {
+    if (g[i] === 'L') {
+      for (let j = 0; j < TILES; j++) if (g[j] === 'L') g[j] = '.';
+    } else g[i] = '.';
+  };
+  if (tool === '.') {
+    lift(t);
+  } else if (tool === '~' || tool === 'B') {
+    if (g[t] === tool) g[t] = '.';
+    else {
+      lift(t);
+      g[t] = tool;
+    }
+  } else if (tool === 'L') {
+    const left = t % W === W - 1 ? t - 1 : t;
+    for (let j = 0; j < TILES; j++) if (g[j] === 'L') g[j] = '.';
+    lift(left);
+    lift(left + 1);
+    g[left] = 'L';
+    g[left + 1] = 'L';
+  } else {
+    for (let j = 0; j < TILES; j++) if (g[j] === tool) g[j] = '.';
+    lift(t);
+    g[t] = tool;
+  }
+  return g.join('');
+}
+
+const count = (grid: string, ch: string) => grid.split(ch).length - 1;
+
+function open(url: string) {
+  try {
+    navigateTo(url);
+  } catch {
+    window.open(url, '_blank');
+  }
+}
+
+export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; madeUrl: string | null; onPosted: (url: string) => void }) {
+  const [grid, setGrid] = useState(EMPTY);
+  const [tool, setTool] = useState<Tool>('~');
+  const [checked, setChecked] = useState<{ grid: string; check: DeskCheck } | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [postedUrl, setPostedUrl] = useState<string | null>(madeUrl);
+
+  // The full check solves every layout, so it waits until the taps settle.
+  useEffect(() => {
+    const id = window.setTimeout(() => setChecked({ grid, check: checkPlayerDesk(grid) }), 220);
+    return () => window.clearTimeout(id);
+  }, [grid]);
+
+  const desk: PublicDesk = useMemo(() => ({ id: 'draft', kind: 'plain', grid, steps: PLAYER_DESK.steps, napkins: PLAYER_DESK.napkins }), [grid]);
+  const current = checked && checked.grid === grid ? checked.check : null;
+  const ready = Boolean(current?.ok) && !postedUrl;
+
+  const onTile = (t: number) => {
+    if (postedUrl) return;
+    if (tool === '~' && grid[t] !== '~' && count(grid, '~') >= PLAYER_DESK.maxPuddle) {
+      setNote(`One cup spills on ${PLAYER_DESK.maxPuddle} tiles at most. Tap a coffee tile to lift it.`);
+      return;
+    }
+    if (tool === 'B' && grid[t] !== 'B' && count(grid, 'B') >= PLAYER_DESK.maxBooks) {
+      setNote(`${PLAYER_DESK.maxBooks} books at most.`);
+      return;
+    }
+    setNote(null);
+    setError(null);
+    setGrid((g) => place(g, t, tool));
+  };
+
+  const post = async () => {
+    if (!ready || posting) return;
+    setPosting(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/desk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grid }) });
+      const data = (await res.json()) as MakeDeskResponse;
+      if (data.type === 'made') {
+        setPostedUrl(data.url);
+        onPosted(data.url);
+      } else {
+        setError(data.message);
+        if (data.url) {
+          setPostedUrl(data.url);
+          onPosted(data.url);
+        }
+      }
+    } catch {
+      setError('Could not post your desk. Try again.');
+    }
+    setPosting(false);
+  };
+
+  const hint = TOOLS.find((x) => x.tool === tool)!.hint;
+  let verdict: string;
+  if (postedUrl) verdict = error ?? 'Your desk is up. It plays like the daily desk: one scored try each.';
+  else if (error) verdict = error;
+  else if (note) verdict = note;
+  else if (!current) verdict = grid === EMPTY ? 'Start with the cup.' : 'Checking every way to place four napkins.';
+  else if (current.ok) {
+    const s = current.solution;
+    verdict =
+      `Ready. The best napkins save ${s.best} of ${MAX_SCORE}, and ` +
+      (s.bestCount === 1 ? `only one of ${fmt(s.total)} layouts does it.` : `${fmt(s.bestCount)} of ${fmt(s.total)} layouts do it.`);
+  } else verdict = current.reason;
+
+  return (
+    <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col">
+      <header className="px-4 pt-3">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="display text-[22px] leading-tight">Make a desk</h1>
+          <button className="btn btn-quiet -mr-2 px-2 text-[16px]" onClick={onBack}>
+            Back
+          </button>
+        </div>
+        <p className="text-[14px] leading-snug opacity-80">Players get four napkins and six steps. Your desk goes up as its own post.</p>
+        <div className="mt-2.5 flex justify-between" role="radiogroup" aria-label="What to put on the desk">
+          {TOOLS.map((x) => (
+            <button key={x.tool} type="button" role="radio" aria-checked={tool === x.tool} aria-label={x.name} className="tool" onClick={() => setTool(x.tool)} disabled={Boolean(postedUrl)}>
+              <svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true">
+                {x.icon}
+              </svg>
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 min-h-[36px] text-[13px] leading-snug opacity-75">{postedUrl ? '' : hint}</p>
+      </header>
+
+      <main className="board-area min-h-0 flex-1 px-3 py-1">
+        <div className="board-fit">
+          <Board desk={desk} napkins={[]} mode={{ kind: 'play' }} runKey={0} interactive={!postedUrl} onTile={onTile} />
+        </div>
+      </main>
+
+      <footer className="px-4 pb-4 pt-1">
+        <p className="min-h-[42px] text-[14.5px] leading-snug" aria-live="polite" style={error && !postedUrl ? { color: C.lost } : undefined}>
+          {verdict}
+        </p>
+        <div className="mt-2 flex gap-3">
+          {postedUrl ? (
+            <>
+              <button className="btn btn-secondary flex-1 text-[16px]" onClick={onBack}>
+                Back
+              </button>
+              <button className="btn btn-primary flex-[1.35] text-[17px]" onClick={() => open(postedUrl)}>
+                Open your desk
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn btn-secondary flex-1 text-[16px]" onClick={() => setGrid(EMPTY)} disabled={grid === EMPTY}>
+                Clear desk
+              </button>
+              <button className="btn btn-primary flex-[1.35] text-[17px]" onClick={() => void post()} disabled={!ready || posting}>
+                {posting ? 'Posting' : 'Post this desk'}
+              </button>
+            </>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}

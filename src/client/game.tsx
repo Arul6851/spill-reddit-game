@@ -9,14 +9,15 @@ import type { InitResponse, PublicDesk, ResultPayload, ShareResponse, SubmitResp
 import { Board, STEP_MS } from './Board';
 import type { BoardMode } from './Board';
 import { C } from './art';
-import { HINT, headline, playersLine, rarityLine } from './copy';
+import { deskTitle, HINT, headline, playersLine, rarityLine } from './copy';
+import { Editor } from './Editor';
 import { Sign } from './Sign';
 
 document.documentElement.classList.add('game-lock');
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
-type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result';
+type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit';
 type View = 'card' | 'heat' | 'perfect';
 
 function toast(text: string) {
@@ -124,6 +125,10 @@ export const App = () => {
         </div>
       </div>
     );
+  }
+
+  if (phase === 'edit') {
+    return <Editor onBack={() => setPhase('result')} madeUrl={init.madeToday} onPosted={(url) => setInit((d) => (d ? { ...d, madeToday: url } : d))} />;
   }
 
   const desk = init.desk;
@@ -252,9 +257,14 @@ export const App = () => {
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col">
       <header className="px-4 pb-1 pt-3">
-        <h1 className={`display leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>
-          Day {init.day}: {init.dayTitle}
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className={`display min-w-0 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{deskTitle(init)}</h1>
+          {settled && init.loggedIn && result && !practice && (
+            <button className="btn btn-secondary btn-small shrink-0" onClick={() => setPhase('edit')}>
+              {init.madeToday ? 'Your desk' : 'Make a desk'}
+            </button>
+          )}
+        </div>
         {!settled && (
           <div className="mt-0.5 flex items-start justify-between gap-3">
             <p className="min-w-0 pt-0.5 text-[14px] leading-snug opacity-80">
@@ -310,6 +320,7 @@ export const App = () => {
         ) : (
           <ResultCard
             result={result}
+            community={init.kind === 'community'}
             napkinsPerDesk={desk.napkins}
             sharing={sharing}
             onHeat={() => setView('heat')}
@@ -392,6 +403,7 @@ function Score({ score, max }: { score: number; max: number }) {
 
 function ResultCard(props: {
   result: ResultPayload;
+  community: boolean;
   napkinsPerDesk: number;
   sharing: boolean;
   onHeat: () => void;
@@ -408,9 +420,13 @@ function ResultCard(props: {
         <Score score={o.score} max={o.maxScore} />
         <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk)}</p>
       </div>
-      <p className="mt-1.5 text-[14.5px] leading-snug">{playersLine(r.today)}</p>
+      <p className="mt-1.5 text-[14.5px] leading-snug">{playersLine(r.today, props.community)}</p>
       <div className="mt-2.5">
-        <Sign days={r.sign.daysSince} note={`So far, ${r.today.laptopPercent}% of players have saved the laptop today.`} compact />
+        <Sign
+          days={r.sign.daysSince}
+          note={props.community ? `So far, ${r.today.laptopPercent}% of players have saved the laptop on this desk.` : `So far, ${r.today.laptopPercent}% of players have saved the laptop today.`}
+          compact
+        />
       </div>
       <dl className="mt-2.5 grid grid-cols-3 text-center">
         <Stat value={String(r.record.streak)} label="day streak" />
@@ -431,7 +447,7 @@ function ResultCard(props: {
           {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share my result'}
         </button>
       </div>
-      {!r.shared && <p className="mt-1.5 text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under today's results comment.</p>}
+      {!r.shared && <p className="mt-1.5 text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under the pinned results comment.</p>}
     </section>
   );
 }

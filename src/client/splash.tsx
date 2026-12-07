@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
 import type { InitResponse } from '../shared/api';
 import { C, Cup, Laptop, Paw } from './art';
-import { PITCH } from './copy';
+import { deskTitle, PITCH } from './copy';
 import { Sign } from './Sign';
 
 /** Feed card art: the paw mid-push, the puddle reaching for the laptop. */
@@ -71,7 +71,7 @@ export const Splash = () => {
       </div>
       <div className="mt-2.5 flex items-baseline justify-between gap-3">
         <h1 className="display text-[30px] leading-none">Spill</h1>
-        <p className="display min-h-[22px] truncate text-[17px] leading-none opacity-85">{data ? `Day ${data.day}: ${data.dayTitle}` : ''}</p>
+        <p className="display min-h-[22px] truncate text-[17px] leading-none opacity-85">{data ? deskTitle(data) : ''}</p>
       </div>
       <p className="mt-2 text-[16px] leading-snug">{PITCH}</p>
       <div className="mt-3">

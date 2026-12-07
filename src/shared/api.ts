@@ -58,6 +58,10 @@ export type ResultPayload = {
 export type InitResponse = {
   type: 'init';
   postId: string;
+  /** A daily desk, or one a player made. */
+  kind: 'daily' | 'community';
+  /** Username of the player who made a community desk. */
+  author: string | null;
   day: number;
   /** For example "Deadline day". */
   dayTitle: string;
@@ -73,6 +77,8 @@ export type InitResponse = {
   record: PlayerRecord | null;
   /** Present when the player already has a scored attempt on this desk. */
   result: ResultPayload | null;
+  /** Link to the desk this player made today, if any. */
+  madeToday: string | null;
 };
 
 export type SubmitRequest = { napkins: number[] };
@@ -84,3 +90,9 @@ export type SubmitResponse =
 export type ShareResponse = { type: 'shared' } | { type: 'error'; message: string };
 
 export type ErrorResponse = { type: 'error'; message: string };
+
+export type MakeDeskRequest = { grid: string };
+
+export type MakeDeskResponse =
+  | { type: 'made'; postId: string; url: string }
+  | { type: 'error'; message: string; url?: string };

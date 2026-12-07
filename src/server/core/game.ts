@@ -1,4 +1,4 @@
-import { betterThanPercent, isValidLayout, MAX_SCORE, simulate, TILES } from '../../shared/engine.ts';
+import { betterThanPercent, checkPlayerDesk, isValidLayout, MAX_SCORE, simulate, TILES } from '../../shared/engine.ts';
 import type {
   InitResponse,
   PlayerRecord,
@@ -24,6 +24,8 @@ export type PostInfo = {
   deskId: string;
   day: number;
   kind: 'daily' | 'community';
+  /** Who made a community desk. */
+  author?: string;
   pinnedCommentId?: string;
 };
 
@@ -46,6 +48,10 @@ export const keys = {
   current: 'daily:current',
   locks: 'locks',
   closed: 'closed',
+  /** A player-made desk, answer included. */
+  communityDesk: (id: string) => `cdesk:${id}`,
+  /** Day number to the post id of the desk a player made that day. */
+  made: (userId: string) => `made:${userId}`,
 };
 
 const num = (v: string | undefined): number => {
@@ -58,6 +64,7 @@ export async function getPost(store: Store, postId: string, today: number): Prom
   const h = await store.hGetAll(keys.post(postId));
   if (h && h.deskId) {
     const info: PostInfo = { deskId: h.deskId, day: num(h.day), kind: h.kind === 'community' ? 'community' : 'daily' };
+    if (h.author) info.author = h.author;
     if (h.pinnedCommentId) info.pinnedCommentId = h.pinnedCommentId;
     return info;
   }
@@ -66,8 +73,23 @@ export async function getPost(store: Store, postId: string, today: number): Prom
   return { deskId: desk.id, day: today, kind: 'daily' };
 }
 
-export function deskOf(post: PostInfo): Desk {
+/** The desk a post owns: one of the 36 daily desks, or a player-made one kept in Redis. */
+export async function loadDesk(store: Store, post: PostInfo): Promise<Desk> {
+  if (post.kind === 'community') {
+    const raw = await store.get(keys.communityDesk(post.deskId));
+    if (raw) return JSON.parse(raw) as Desk;
+  }
   return deskById(post.deskId) ?? deskForDay(post.day);
+}
+
+/** How a post names itself: "Day 12" or "u/name's desk". */
+export function postLabel(post: PostInfo): string {
+  return post.kind === 'community' ? `u/${post.author ?? 'someone'}'s desk` : `Day ${post.day}`;
+}
+
+/** The text of the comment the app pins under a post for shared results. */
+export function resultsCommentText(post: PostInfo): string {
+  return post.kind === 'community' ? `Results for ${postLabel(post)}. Share yours below.` : `Results for day ${post.day}. Share yours below.`;
 }
 
 export async function readSign(store: Store): Promise<Sign> {
@@ -149,12 +171,13 @@ export type LoadInput = {
 export async function loadInit(store: Store, input: LoadInput): Promise<InitResponse> {
   const today = dayNumber(input.now, input.offset);
   const post = await getPost(store, input.postId, today);
-  const desk = deskOf(post);
-  const [sign, stats, user, mine] = await Promise.all([
+  const desk = await loadDesk(store, post);
+  const [sign, stats, user, mine, made] = await Promise.all([
     readSign(store),
     store.hGetAll(keys.stats(desk.id)),
     input.userId ? store.hGetAll(keys.user(input.userId)) : Promise.resolve(undefined),
     input.userId ? readAttempt(store, desk.id, input.userId) : Promise.resolve(null),
+    input.userId ? store.hGet(keys.made(input.userId), String(today)) : Promise.resolve(undefined),
   ]);
   const record = toRecord(user, today);
   const result = mine && input.userId ? await buildResult(store, desk, mine.attempt, mine.shared, input.userId, today) : null;
@@ -162,6 +185,8 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
   return {
     type: 'init',
     postId: input.postId,
+    kind: post.kind,
+    author: post.kind === 'community' ? (post.author ?? null) : null,
     day: post.day,
     dayTitle: dayTitle(post.day),
     desk: toPublicDesk(desk),
@@ -173,6 +198,7 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
     sign,
     record,
     result,
+    madeToday: made && made.startsWith('t3_') ? made : null,
   };
 }
 
@@ -187,7 +213,7 @@ export type SubmitInput = {
 export async function submitAttempt(store: Store, input: SubmitInput): Promise<ResultPayload | { error: string }> {
   const today = dayNumber(input.now, input.offset);
   const post = await getPost(store, input.postId, today);
-  const desk = deskOf(post);
+  const desk = await loadDesk(store, post);
   if (!isValidLayout(desk, input.napkins)) return { error: 'That layout is not allowed.' };
   const napkins = input.napkins;
 
@@ -239,12 +265,77 @@ async function updateRecord(store: Store, userId: string, a: Attempt, perfect: b
 }
 
 /** The share line. It never says where the napkins went. */
-export function shareText(day: number, r: ResultPayload): string {
+export function shareText(post: PostInfo, r: ResultPayload): string {
   const laptop = r.outcome.laptopSaved ? 'Laptop survived.' : 'The cat got the laptop.';
-  return `Day ${day}: saved ${r.outcome.score} of ${r.outcome.maxScore}, better than ${r.rarity.betterThan}% of layouts. ${laptop}`;
+  return `${postLabel(post)}: saved ${r.outcome.score} of ${r.outcome.maxScore}, better than ${r.rarity.betterThan}% of layouts. ${laptop}`;
 }
 
 /** Records that the player shared this result, after the reply was posted. */
 export async function markShared(store: Store, deskId: string, userId: string): Promise<void> {
   await store.hSet(keys.attempt(deskId, userId), { shared: '1' });
+}
+
+export type MakeDeskInput = {
+  userId: string;
+  username: string;
+  grid: unknown;
+  now: number;
+  offset: number;
+};
+
+/** How long a half-made desk blocks the same player from trying again. */
+const MAKE_LOCK_MS = 2 * 60 * 1000;
+
+/**
+ * A player's own desk: checked and solved on the server, one per player per day,
+ * posted as "Spill: u/name's desk" with its own pinned results comment.
+ */
+export async function makeCommunityDesk(
+  store: Store,
+  api: { createPost(title: string): Promise<string>; comment(parentId: string, text: string, pin?: boolean): Promise<string> },
+  input: MakeDeskInput
+): Promise<{ postId: string } | { error: string; postId?: string }> {
+  const check = checkPlayerDesk(input.grid);
+  if (!check.ok) return { error: check.reason };
+  const today = dayNumber(input.now, input.offset);
+  const madeKey = keys.made(input.userId);
+  const field = String(today);
+  if (!(await store.hSetNX(madeKey, field, `pending:${input.now}`))) {
+    const was = (await store.hGet(madeKey, field)) ?? '';
+    if (was.startsWith('t3_')) return { error: 'You already made a desk today. Make another tomorrow.', postId: was };
+    const since = Number(was.split(':')[1] ?? 0);
+    if (was.startsWith('pending:') && input.now - since < MAKE_LOCK_MS) return { error: 'Your desk is still being posted.' };
+    await store.hSet(madeKey, { [field]: `pending:${input.now}` });
+  }
+  const id = `c${today}-${input.userId.replace(/^t2_/, '')}`;
+  const { puzzle, solution } = check;
+  const desk: Desk = {
+    ...puzzle,
+    id,
+    kind: 'plain',
+    best: solution.best,
+    total: solution.total,
+    hist: solution.hist,
+    bestCount: solution.bestCount,
+    bestLayout: solution.bestLayouts[0] ?? [],
+  };
+  await store.set(keys.communityDesk(id), JSON.stringify(desk));
+  let postId: string;
+  try {
+    postId = await api.createPost(`Spill: u/${input.username}'s desk`);
+  } catch (error) {
+    await store.hSet(madeKey, { [field]: 'failed' });
+    throw error;
+  }
+  const post: PostInfo = { deskId: id, day: today, kind: 'community', author: input.username };
+  await store.hSet(keys.post(postId), { deskId: id, day: field, kind: 'community', author: input.username });
+  await store.hSet(madeKey, { [field]: postId });
+  try {
+    const commentId = await api.comment(postId, resultsCommentText(post), true);
+    await store.hSet(keys.post(postId), { pinnedCommentId: commentId });
+  } catch (error) {
+    // The share button pins it later if this failed.
+    console.error('[spill] could not pin the results comment on a player desk', error);
+  }
+  return { postId };
 }

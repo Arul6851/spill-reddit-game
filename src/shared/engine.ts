@@ -203,3 +203,69 @@ export function atLeastCount(hist: number[], score: number): number {
   for (let s = Math.max(0, score); s < hist.length; s++) n += hist[s];
   return n;
 }
+
+// ---------------------------------------------------------------------------
+// Player-made desks
+
+/** What the desk editor may place, and the bar a desk must clear before it is posted. */
+export const PLAYER_DESK = { steps: 6, napkins: 4, minBest: 8, maxPuddle: 3, maxBooks: 14 } as const;
+
+const ITEM_WORDS: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
+
+function joinWords(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? '';
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+export type DeskCheck =
+  | { ok: true; puzzle: Puzzle; solution: Solution }
+  | { ok: false; reason: string; best?: number };
+
+/**
+ * Checks a player-made grid: the pieces are all there once, the coffee reaches
+ * everything when no napkins are down, and the best four napkins save at least
+ * `PLAYER_DESK.minBest`. Runs `solve`, so call it after edits settle, not per frame.
+ */
+export function checkPlayerDesk(grid: unknown): DeskCheck {
+  if (typeof grid !== 'string' || grid.length !== TILES) return { ok: false, reason: 'That desk is not 7 by 7.' };
+  if (!/^[.BLPNC~]+$/.test(grid)) return { ok: false, reason: 'Only books, the cup and the four things go on the desk.' };
+  const count = (ch: string) => grid.split(ch).length - 1;
+
+  const puddle: number[] = [];
+  for (let t = 0; t < TILES; t++) if (grid[t] === '~') puddle.push(t);
+  if (puddle.length === 0) return { ok: false, reason: 'Place the cup.' };
+  if (puddle.length > PLAYER_DESK.maxPuddle) return { ok: false, reason: `One cup spills on ${PLAYER_DESK.maxPuddle} tiles at most.` };
+  // The puddle is one piece: every coffee tile touches another one.
+  const seen = new Set<number>([puddle[0]]);
+  const todo = [puddle[0]];
+  while (todo.length) {
+    const t = todo.pop()!;
+    const c = t % W;
+    for (const n of [c > 0 ? t - 1 : -1, c < W - 1 ? t + 1 : -1, t - W, t + W]) {
+      if (n >= 0 && n < TILES && grid[n] === '~' && !seen.has(n)) {
+        seen.add(n);
+        todo.push(n);
+      }
+    }
+  }
+  if (seen.size !== puddle.length) return { ok: false, reason: 'Keep the coffee in one puddle.' };
+
+  const missing = ['L', 'P', 'N', 'C'].filter((ch) => count(ch) === 0).map((ch) => `the ${ITEM_WORDS[ch]}`);
+  if (missing.length) return { ok: false, reason: `Place ${joinWords(missing)}.` };
+  const l = grid.indexOf('L');
+  if (count('L') !== 2 || grid[l + 1] !== 'L' || l % W === W - 1) return { ok: false, reason: 'The laptop takes two tiles side by side.' };
+  if (count('P') !== 1 || count('N') !== 1 || count('C') !== 1) return { ok: false, reason: 'One phone, one notebook and one cookie.' };
+  if (count('B') > PLAYER_DESK.maxBooks) return { ok: false, reason: `${PLAYER_DESK.maxBooks} books at most.` };
+
+  const puzzle: Puzzle = { grid, steps: PLAYER_DESK.steps, napkins: PLAYER_DESK.napkins };
+  if (freeTiles(puzzle).length < PLAYER_DESK.napkins) return { ok: false, reason: 'Leave room for four napkins.' };
+  const dry = simulate(puzzle, []).saved;
+  if (dry.length) {
+    return { ok: false, reason: `With no napkins down, the coffee has to reach everything. It never gets to ${joinWords(dry.map((ch) => `the ${ITEM_WORDS[ch]}`))}.` };
+  }
+  const solution = solve(puzzle);
+  if (solution.best < PLAYER_DESK.minBest) {
+    return { ok: false, reason: `The best four napkins save ${solution.best} of ${MAX_SCORE}. Make ${PLAYER_DESK.minBest} or more possible.`, best: solution.best };
+  }
+  return { ok: true, puzzle, solution };
+}

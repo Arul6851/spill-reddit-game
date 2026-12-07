@@ -1,7 +1,7 @@
 // The expectations from section 4 of SPILL_BRIEF.md. Run with `npm run test:unit`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { betterThanPercent, isValidLayout, simulate, solve } from './engine.ts';
+import { betterThanPercent, checkPlayerDesk, isValidLayout, simulate, solve } from './engine.ts';
 import type { Puzzle } from './engine.ts';
 
 const puzzle: Puzzle = {
@@ -36,4 +36,31 @@ void test('betterThanPercent', () => {
 void test('isValidLayout rejects books and duplicates', () => {
   assert.equal(isValidLayout(puzzle, [7]), false);
   assert.equal(isValidLayout(puzzle, [5, 5]), false);
+});
+
+void test('checkPlayerDesk accepts a fair desk and explains a bad one', () => {
+  const ok = checkPlayerDesk(puzzle.grid);
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.solution.best, 11);
+    assert.equal(ok.solution.bestCount, 7);
+  }
+  const reason = (g: unknown) => {
+    const r = checkPlayerDesk(g);
+    return r.ok ? 'ok' : r.reason;
+  };
+  assert.equal(reason('x'), 'That desk is not 7 by 7.');
+  assert.equal(reason(puzzle.grid.replace(/~/g, '.')), 'Place the cup.');
+  assert.equal(reason(puzzle.grid.replace('C', '.')), 'Place the cookie.');
+  // Split the puddle: tile 10 moves to 12.
+  assert.equal(reason(puzzle.grid.slice(0, 10) + '..~' + puzzle.grid.slice(13)), 'Keep the coffee in one puddle.');
+  // A laptop that wraps round the edge of the desk.
+  const wrap = puzzle.grid.replace('LL', '..').split('');
+  wrap[6] = 'L';
+  wrap[7] = 'L';
+  assert.equal(reason(wrap.join('')), 'The laptop takes two tiles side by side.');
+  // Wall the cookie off with books: it stays dry with no napkins.
+  const walled = puzzle.grid.split('');
+  for (const t of [13, 19, 27]) walled[t] = 'B';
+  assert.match(reason(walled.join('')), /never gets to the cookie/);
 });

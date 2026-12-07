@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { context, redis, reddit } from '@devvit/web/server';
-import type { ErrorResponse, InitResponse, ShareResponse, SubmitResponse } from '../../shared/api';
-import { deskOf, getPost, loadInit, markShared, shareText, submitAttempt } from '../core/game';
+import type { ErrorResponse, InitResponse, MakeDeskResponse, ShareResponse, SubmitResponse } from '../../shared/api';
+import { getPost, loadInit, makeCommunityDesk, markShared, resultsCommentText, shareText, submitAttempt } from '../core/game';
 import { ensurePinnedComment } from '../core/daily';
 import { dayNumber } from '../core/desk';
 import { dayOffset, redditApi } from '../core/platform';
 
 export const api = new Hono();
+
+const postUrl = (postId: string) => `https://www.reddit.com/r/${context.subredditName}/comments/${postId.replace(/^t3_/, '')}/`;
 
 api.get('/init', async (c) => {
   const { postId, userId } = context;
@@ -14,6 +16,7 @@ api.get('/init', async (c) => {
   try {
     const username = userId ? (context.username ?? (await reddit.getCurrentUsername()) ?? null) : null;
     const data = await loadInit(redis, { postId, userId, username, now: Date.now(), offset: await dayOffset() });
+    if (data.madeToday) data.madeToday = postUrl(data.madeToday);
     return c.json<InitResponse>(data);
   } catch (error) {
     console.error(`[spill] init failed for ${postId}`, error);
@@ -52,16 +55,44 @@ api.post('/share', async (c) => {
     if (!init.result) return c.json<ShareResponse>({ type: 'error', message: 'Spill first, then share.' }, 400);
     if (init.result.shared) return c.json<ShareResponse>({ type: 'shared' });
     const api = redditApi();
-    const pinned = await ensurePinnedComment(redis, api, postId, post.day);
+    const pinned = await ensurePinnedComment(redis, api, postId, resultsCommentText(post));
     await reddit.submitComment({
       id: pinned as `t1_${string}`,
-      text: shareText(post.day, init.result),
+      text: shareText(post, init.result),
       runAs: 'USER',
     });
-    await markShared(redis, deskOf(post).id, userId);
+    await markShared(redis, post.deskId, userId);
     return c.json<ShareResponse>({ type: 'shared' });
   } catch (error) {
     console.error(`[spill] share failed for ${postId}`, error);
     return c.json<ShareResponse>({ type: 'error', message: 'Could not post your result. Try again.' }, 500);
+  }
+});
+
+
+/** A player's own desk. The server checks and solves it before anything is posted. */
+api.post('/desk', async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<MakeDeskResponse>({ type: 'error', message: 'Log in to make a desk.' }, 401);
+  let body: { grid?: unknown };
+  try {
+    body = await c.req.json<{ grid?: unknown }>();
+  } catch {
+    return c.json<MakeDeskResponse>({ type: 'error', message: 'That desk is not 7 by 7.' }, 400);
+  }
+  try {
+    const username = context.username ?? (await reddit.getCurrentUsername());
+    if (!username) return c.json<MakeDeskResponse>({ type: 'error', message: 'Log in to make a desk.' }, 401);
+    const out = await makeCommunityDesk(redis, redditApi(), { userId, username, grid: body.grid, now: Date.now(), offset: await dayOffset() });
+    if ('error' in out) {
+      const res: MakeDeskResponse = { type: 'error', message: out.error };
+      if (out.postId) res.url = postUrl(out.postId);
+      return c.json<MakeDeskResponse>(res, 400);
+    }
+    console.log(`[spill] u/${username} made a desk: ${out.postId}`);
+    return c.json<MakeDeskResponse>({ type: 'made', postId: out.postId, url: postUrl(out.postId) });
+  } catch (error) {
+    console.error('[spill] making a desk failed', error);
+    return c.json<MakeDeskResponse>({ type: 'error', message: 'Could not post your desk. Try again.' }, 500);
   }
 });

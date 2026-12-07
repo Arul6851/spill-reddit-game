@@ -39,10 +39,16 @@ export function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]!);
 }
 
-export function playersLine(t: TodayStats): string {
+export function playersLine(t: TodayStats, community = false): string {
+  const when = community ? '' : ' today';
   if (t.players <= 1) return 'First to play this desk';
-  if (t.players < 10) return `${ordinal(t.rank)} of ${t.players} players today`;
-  return `Better than ${t.beatPercent}% of ${fmt(t.players)} players today`;
+  if (t.players < 10) return `${ordinal(t.rank)} of ${t.players} players${when}`;
+  return `Better than ${t.beatPercent}% of ${fmt(t.players)} players${when}`;
+}
+
+/** "Day 12: Deadline day" or "u/name's desk". */
+export function deskTitle(d: { kind: 'daily' | 'community'; author: string | null; day: number; dayTitle: string }): string {
+  return d.kind === 'community' ? `u/${d.author ?? 'someone'}'s desk` : `Day ${d.day}: ${d.dayTitle}`;
 }
 
 export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books.";

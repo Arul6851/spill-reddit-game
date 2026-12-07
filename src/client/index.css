@@ -105,6 +105,39 @@ html.game-lock body {
   font-size: 14.5px;
   line-height: 1.15;
 }
+.btn-small {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--color-ink);
+}
+/* Desk editor tools */
+.tool {
+  width: 44px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  border: 2.5px solid rgb(43 33 24 / 0.16);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.tool[aria-checked='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-napkin);
+  box-shadow: 0 3px 0 var(--color-ink);
+}
+.tool:focus-visible {
+  outline: 3px solid var(--color-book-blue);
+  outline-offset: 2px;
+}
+.tool:disabled {
+  opacity: 0.45;
+}
 .btn-quiet {
   background: transparent;
   color: var(--color-ink);

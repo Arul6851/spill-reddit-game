@@ -14,8 +14,9 @@ export const scheduler = new Hono();
 scheduler.post('/daily', async (c) => {
   const now = Date.now();
   try {
-    const out = await runDailyJob(redis, redditApi(), now, await dayOffset());
-    console.log(`[spill] daily job ran at ${new Date(now).toISOString()}: day ${out.day}, post ${out.postId}, created ${out.created}`);
+    const offset = await dayOffset();
+    const out = await runDailyJob(redis, redditApi(), now, offset);
+    console.log(`[spill] daily job ran at ${new Date(now).toISOString()}: day ${out.day} (offset ${offset}), post ${out.postId}, created ${out.created}`);
   } catch (error) {
     console.error(`[spill] daily job failed at ${new Date(now).toISOString()}`, error);
   }

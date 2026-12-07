@@ -8,8 +8,9 @@ export const triggers = new Hono();
 
 /** Install and every upgrade make sure today's post exists, so a fresh install is playable at once. */
 async function ensureToday(): Promise<string> {
-  const out = await runDailyJob(redis, redditApi(), Date.now(), await dayOffset());
-  const message = `day ${out.day}: post ${out.postId ?? 'pending'}${out.created ? ' (created)' : ''}`;
+  const offset = await dayOffset();
+  const out = await runDailyJob(redis, redditApi(), Date.now(), offset);
+  const message = `day ${out.day} (offset ${offset}): post ${out.postId ?? 'pending'}${out.created ? ' (created)' : ''}`;
   console.log(`[spill] trigger at ${new Date().toISOString()}: ${message}`);
   return message;
 }

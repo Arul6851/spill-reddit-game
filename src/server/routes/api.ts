@@ -4,7 +4,7 @@ import type { ErrorResponse, InitResponse, MakeDeskResponse, ShareResponse, Subm
 import { getPost, loadInit, makeCommunityDesk, markShared, resultsCommentText, shareText, submitAttempt } from '../core/game';
 import { ensurePinnedComment } from '../core/daily';
 import { dayNumber } from '../core/desk';
-import { dayOffset, redditApi } from '../core/platform';
+import { dayOffset, redditApi, setStreakFlair } from '../core/platform';
 
 export const api = new Hono();
 
@@ -37,6 +37,7 @@ api.post('/submit', async (c) => {
   try {
     const out = await submitAttempt(redis, { postId, userId, napkins: body.napkins, now: Date.now(), offset: await dayOffset() });
     if ('error' in out) return c.json<SubmitResponse>({ type: 'error', message: out.error }, 400);
+    if (out.record.streak >= 1) await setStreakFlair(out.record.streak);
     return c.json<SubmitResponse>({ type: 'result', result: out });
   } catch (error) {
     console.error(`[spill] submit failed for ${postId}`, error);

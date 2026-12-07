@@ -11,6 +11,24 @@ export async function dayOffset(): Promise<number> {
   }
 }
 
+/** Shows the current player's daily streak as their flair in the subreddit. Best effort: a failure only logs. */
+export async function setStreakFlair(streak: number): Promise<void> {
+  let username: string | undefined;
+  try {
+    username = context.username ?? (await reddit.getCurrentUsername());
+    if (!username) return;
+    await reddit.setUserFlair({
+      subredditName: context.subredditName,
+      username,
+      text: `${streak}-day streak`,
+      backgroundColor: '#D9B48A',
+      textColor: 'dark',
+    });
+  } catch (error) {
+    console.error(`[spill] could not set the flair for u/${username ?? '?'}`, error);
+  }
+}
+
 export function redditApi(): RedditApi {
   return {
     async createPost(title) {

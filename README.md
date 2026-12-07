@@ -36,6 +36,7 @@ The app posts how the day went under that day's pinned results comment.
 - **Where everyone put napkins**: the desk tinted by how often the subreddit used each tile.
 - **Watch the perfect save**: one layout that saves everything, replayed.
 - **Share my result**: posts your score from your account as a reply under the pinned results comment. It never says where your napkins went.
+- Your streak of daily desks shows as your flair in the subreddit, for example `4-day streak`.
 
 ## Make a desk
 

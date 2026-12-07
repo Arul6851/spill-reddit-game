@@ -18,6 +18,10 @@ type Props = {
   /** Changing it restarts the spill animation. */
   runKey: number;
   heat?: number[] | null;
+  /** Players behind the heat counts, to turn them into shares. */
+  heatPlayers?: number | undefined;
+  /** The player's own napkins, outlined on the heatmap. */
+  heatMine?: number[] | undefined;
   interactive: boolean;
   onTile?: (tile: number) => void;
   onSkipIntro?: () => void;
@@ -117,7 +121,7 @@ const reach = (deg: number) => (deg === 0 || deg === 180 ? 320 : 600);
 
 export const ITEM_NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
 
-export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, onSkipIntro }: Props) {
+export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro }: Props) {
   const lay = useMemo(() => layoutOf(desk), [desk]);
   const napkinSet = new Set(napkins);
   const spill = mode.kind === 'spill' ? mode : null;
@@ -241,11 +245,15 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
           lay.free.has(t) ? <rect key={t} x={col(t) * 100 + 10} y={row(t) * 100 + 10} width="80" height="80" rx="16" fill={C.edge} opacity="0.13" /> : null
         )}
 
+        {/* Where everyone put napkins: a ghost napkin per tile, more solid where more players used it. */}
         {heat && (
-          <g>
+          <g className="fade-in">
             {heat.map((h, t) =>
               h > 0 ? (
-                <rect key={`h${t}`} x={col(t) * 100 + 4} y={row(t) * 100 + 4} width="92" height="92" rx="18" fill={C.paw} opacity={0.18 + 0.72 * (h / heatMax)} />
+                <g key={`h${t}`} opacity={0.22 + 0.78 * (h / heatMax)}>
+                  <rect x={col(t) * 100 + 8} y={row(t) * 100 + 12} width="84" height="84" rx="9" fill={C.edge} opacity="0.55" />
+                  <rect x={col(t) * 100 + 8} y={row(t) * 100 + 6} width="84" height="84" rx="9" fill={C.napkin} />
+                </g>
               ) : null
             )}
           </g>
@@ -293,13 +301,18 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
         ))}
 
         {heat &&
-          heat.map((h, t) =>
-            h > 0 && h >= heatMax * 0.5 ? (
-              <text key={`hn${t}`} x={col(t) * 100 + 50} y={row(t) * 100 + 92} textAnchor="middle" fontSize="22" fill={C.ink} className="display">
-                {h}
+          heatMine?.map((t) => (
+            <rect key={`hm${t}`} x={col(t) * 100 + 4} y={row(t) * 100 + 2} width="92" height="92" rx="13" fill="none" stroke={C.ink} strokeWidth="5" strokeDasharray="13 9" />
+          ))}
+        {heat &&
+          heat.map((h, t) => {
+            const pct = Math.round((100 * h) / Math.max(1, heatPlayers ?? heatMax));
+            return h > 0 && pct >= 10 ? (
+              <text key={`hn${t}`} x={col(t) * 100 + 50} y={row(t) * 100 + 59} textAnchor="middle" fontSize="27" fill={C.ink} className="display">
+                {pct}%
               </text>
-            ) : null
-          )}
+            ) : null;
+          })}
 
         {marks}
 

@@ -247,6 +247,9 @@ html.game-lock body {
     transform: none;
   }
 }
+.fade-in {
+  animation: fade-in 300ms ease both;
+}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -394,6 +397,7 @@ html.game-lock body {
   .shake,
   .tint,
   .tick,
+  .fade-in,
   .napkin-drop,
   .paw-push,
   .cup-tip,

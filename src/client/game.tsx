@@ -252,14 +252,14 @@ export const App = () => {
   const showHint = init.firstVisit && !practice && (phase === 'intro' || phase === 'place' || phase === 'spill');
   const trick = trickLine(desk);
   const isPractice = practice || !init.loggedIn;
-  const settled = phase === 'result' && view === 'card';
+  const settled = phase === 'result';
 
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col">
       <header className="px-4 pb-1 pt-3">
         <div className="flex items-center justify-between gap-3">
           <h1 className={`display min-w-0 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{deskTitle(init)}</h1>
-          {settled && init.loggedIn && result && !practice && (
+          {settled && view === 'card' && init.loggedIn && result && !practice && (
             <button className="btn btn-secondary btn-small shrink-0" onClick={() => setPhase('edit')}>
               {init.madeToday ? 'Your desk' : 'Make a desk'}
             </button>
@@ -298,6 +298,8 @@ export const App = () => {
             mode={mode}
             runKey={runKey}
             heat={view === 'heat' ? (result?.heat ?? null) : null}
+            heatPlayers={result?.today.players}
+            heatMine={result?.napkins}
             interactive={canPlace}
             onTile={onTile}
             onSkipIntro={() => setPhase('place')}
@@ -334,7 +336,7 @@ export const App = () => {
           <p className="display text-[18px]">{view === 'heat' ? 'Where everyone put napkins' : 'The perfect save'}</p>
           <p className="mt-0.5 text-[14px] opacity-80">
             {view === 'heat'
-              ? `Brighter tiles held more napkins. ${result?.today.players ?? 0} ${result?.today.players === 1 ? 'player' : 'players'} so far.`
+              ? `The share of players who put a napkin on each tile. Yours are outlined.`
               : `One of ${result?.rarity.bestCount ?? 0} layouts that save everything.`}
           </p>
           <button className="btn btn-secondary mt-3 w-full" onClick={back}>

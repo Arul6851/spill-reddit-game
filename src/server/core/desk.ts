@@ -3,7 +3,7 @@ import type { Puzzle } from '../../shared/engine.ts';
 import type { DeskKind, PublicDesk } from '../../shared/api.ts';
 
 /** Section 5 of the brief. Two-cup and late-cup desks join the rotation when true. Leave false until M7 is done. */
-export const TRICKS_ENABLED = false;
+export const TRICKS_ENABLED = true;
 
 /** Day 1 is Tuesday 8 December 2026 (UTC). */
 const DAY_ONE_UTC = Date.UTC(2026, 11, 8);

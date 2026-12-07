@@ -244,7 +244,7 @@ export const App = () => {
   else if (shown && view !== 'heat') mode = { kind: 'spill', wetAt: shown.wetAt, animate, lost: shown.lost, saved: shown.saved };
   const boardNapkins = view === 'heat' ? [] : napkins;
 
-  const showHint = init.firstVisit && !practice && (phase === 'intro' || phase === 'place');
+  const showHint = init.firstVisit && !practice && (phase === 'intro' || phase === 'place' || phase === 'spill');
   const trick = trickLine(desk);
   const isPractice = practice || !init.loggedIn;
   const settled = phase === 'result' && view === 'card';
@@ -252,19 +252,17 @@ export const App = () => {
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col">
       <header className="px-4 pb-1 pt-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className={`display leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>
-              Day {init.day}: {init.dayTitle}
-            </h1>
-            {!settled && (
-              <p className="mt-0.5 text-[14px] opacity-80">
-                Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
-              </p>
-            )}
+        <h1 className={`display leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>
+          Day {init.day}: {init.dayTitle}
+        </h1>
+        {!settled && (
+          <div className="mt-0.5 flex items-start justify-between gap-3">
+            <p className="min-w-0 pt-0.5 text-[14px] leading-snug opacity-80">
+              Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
+            </p>
+            <Pips total={desk.napkins} left={desk.napkins - napkins.length} pulse={pulse} dim={phase === 'spill'} />
           </div>
-          {!settled && <Pips total={desk.napkins} left={desk.napkins - napkins.length} pulse={pulse} dim={phase === 'spill'} />}
-        </div>
+        )}
         {showHint && <p className="mt-1.5 text-[14px] leading-snug">{HINT}</p>}
         {isPractice && (phase === 'place' || phase === 'spill') && (
           <p className="mt-1.5 text-[14px] leading-snug">
@@ -368,14 +366,14 @@ async function submitLayout(napkins: number[]): Promise<SubmitResponse> {
 
 function Pips({ total, left, pulse, dim }: { total: number; left: number; pulse: number; dim: boolean }) {
   return (
-    <div key={pulse} className={`pips flex shrink-0 gap-1.5 pt-1 ${pulse ? 'pulse' : ''}`} style={{ opacity: dim ? 0.45 : 1 }} aria-label={`${left} of ${total} napkins left`} role="img">
+    <div key={pulse} className={`pips flex shrink-0 gap-1.5 ${pulse ? 'pulse' : ''}`} style={{ opacity: dim ? 0.45 : 1 }} aria-label={`${left} of ${total} napkins left`} role="img">
       {Array.from({ length: total }, (_, i) => {
         const full = i < left;
         return (
           <svg key={i} width="22" height="24" viewBox="0 0 22 24" aria-hidden="true">
             {full && <rect x="2" y="5" width="18" height="18" rx="5" fill={C.edge} opacity="0.6" />}
             <rect x="2" y="2" width="18" height="18" rx="5" fill={full ? C.napkin : 'none'} stroke={C.ink} strokeWidth="2" strokeDasharray={full ? undefined : '3.2 3'} />
-            {full && <path d="M5 5l12 12" stroke={C.ink} strokeOpacity="0.1" strokeWidth="1.5" />}
+            {full && <path d="M12.5 2.6h3a4 4 0 0 1 4 4v3z" fill={C.ink} opacity="0.13" />}
           </svg>
         );
       })}

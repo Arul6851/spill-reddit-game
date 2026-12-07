@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { W, H, TILES } from '../shared/engine';
 import type { PublicDesk } from '../shared/api';
-import { Book, C, Cookie, Cup, Laptop, Napkin, Notebook, Paw, Phone, Tick } from './art';
+import { Book, C, Cookie, Cup, Laptop, MugUp, Napkin, Notebook, Paw, Phone, Tick } from './art';
 
 export const STEP_MS = 350;
 
@@ -176,6 +176,10 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
 
   const heatMax = heat ? Math.max(1, ...heat) : 1;
   const cup = lay.cup;
+  const cup2 = lay.cup2At ? { x: col(lay.cup2At.tile) * 100, y: row(lay.cup2At.tile) * 100, deg: lay.cup2At.deg } : null;
+  const cup2Start = desk.cup2Start ?? 0;
+  // The late cup's coffee starts to run at this moment of the spill.
+  const lateTipMs = Math.max(0, (cup2Start - 1) * STEP_MS);
   const introPaw = mode.kind === 'intro' && cup;
 
   return (
@@ -232,7 +236,23 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
             style={{ ['--from' as string]: '-90deg' }}
           />
         )}
-        {lay.cup2At && <Cup x={col(lay.cup2At.tile) * 100} y={row(lay.cup2At.tile) * 100} deg={lay.cup2At.deg} label={twoCupsNow ? undefined : String(desk.cup2Start)} />}
+        {cup2 && twoCupsNow && <Cup x={cup2.x} y={cup2.y} deg={cup2.deg} className={mode.kind === 'intro' ? 'cup-tip' : undefined} style={{ ['--from' as string]: '-90deg' }} />}
+        {/* Late cup: it stands until its step, then the paw comes back and tips it. */}
+        {cup2 && !twoCupsNow && (!spill || animate) && (
+          <g key={`mu-${runKey}`} className={spill ? 'vanish' : undefined} style={{ ['--delay' as string]: `${lateTipMs}ms` }}>
+            <MugUp x={cup2.x} y={cup2.y} deg={cup2.deg} label={String(cup2Start)} />
+          </g>
+        )}
+        {cup2 && !twoCupsNow && spill && (
+          <Cup
+            key={`ml-${runKey}`}
+            x={cup2.x}
+            y={cup2.y}
+            deg={cup2.deg}
+            className={animate ? 'cup-tip-late' : undefined}
+            style={{ ['--delay' as string]: `${lateTipMs}ms`, ['--from' as string]: '-90deg' }}
+          />
+        )}
 
         {napkins.map((t) => (
           <Napkin key={`n${t}`} x={col(t) * 100} y={row(t) * 100} className="piece napkin-drop" />
@@ -256,6 +276,16 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
             deg={cup.deg}
             className="paw-push"
             style={{ ['--px' as string]: '-260px', ['--py' as string]: '0px' }}
+          />
+        )}
+        {cup2 && !twoCupsNow && spill && animate && (
+          <Paw
+            key={`lp-${runKey}`}
+            x={cup2.x}
+            y={cup2.y}
+            deg={cup2.deg}
+            className="paw-poke"
+            style={{ ['--px' as string]: '-300px', ['--py' as string]: '0px', ['--delay' as string]: `${lateTipMs - 520}ms` }}
           />
         )}
       </svg>

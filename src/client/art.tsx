@@ -135,6 +135,33 @@ export function Cup({ x, y, deg, label, className, style }: At & { deg: number; 
   );
 }
 
+/** A full mug standing upright, seen from above. Late-cup days only: it tips at the step on its badge. */
+export function MugUp({ x, y, deg, label, className, style }: At & { deg: number; label?: string | undefined; className?: string | undefined; style?: CSSProperties | undefined }) {
+  return (
+    <g transform={`translate(${x + 50} ${y + 50})`}>
+      <g className={className} style={style}>
+        <g transform={`rotate(${deg + 90})`}>
+          <path d="M-12 -27c0 -22 24 -22 24 0" fill="none" stroke={C.ink} strokeWidth="11" strokeLinecap="round" />
+          <path d="M-12 -27c0 -22 24 -22 24 0" fill="none" stroke={C.napkin} strokeWidth="4.5" strokeLinecap="round" />
+        </g>
+        <circle cx="2" cy="7" r="31" fill={C.edge} />
+        <circle cx="0" cy="0" r="31" fill={C.napkin} stroke={C.ink} strokeWidth="4" />
+        <circle cx="0" cy="0" r="31" fill="none" stroke={C.lost} strokeOpacity="0.85" strokeWidth="5" strokeDasharray="34 160" transform="rotate(200)" />
+        <circle cx="0" cy="0" r="22.5" fill={C.coffee} />
+        <ellipse cx="-7" cy="-9" rx="9" ry="5" fill={C.coffeeHi} transform="rotate(-25 -7 -9)" />
+      </g>
+      {label && (
+        <g>
+          <circle cx="27" cy="-27" r="16" fill={C.ink} stroke={C.napkin} strokeWidth="3" />
+          <text x="27" y="-20.5" textAnchor="middle" fontSize="19" fill={C.napkin} className="display">
+            {label}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
 export function Napkin({ x, y, className }: At & { className?: string | undefined }) {
   return (
     <g transform={`translate(${x} ${y})`}>

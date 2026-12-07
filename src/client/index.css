@@ -262,6 +262,59 @@ html.game-lock body {
     transform: none;
   }
 }
+/* Late cup: the paw comes back mid-spill, the standing mug goes over. */
+.paw-poke {
+  animation: paw-poke 1000ms ease-in-out both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes paw-poke {
+  0% {
+    transform: translate(var(--px), var(--py));
+  }
+  42% {
+    transform: translate(calc(var(--px) * 0.07), calc(var(--py) * 0.07));
+  }
+  54% {
+    transform: none;
+  }
+  100% {
+    transform: translate(var(--px), var(--py));
+  }
+}
+.vanish {
+  animation: vanish 1ms linear both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes vanish {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.cup-tip-late {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cup-tip-late 420ms ease-in both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes cup-tip-late {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--from, -90deg)) scale(0.9);
+  }
+  1% {
+    opacity: 1;
+  }
+  60% {
+    transform: rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
 .puddle-in {
   transform-box: fill-box;
   transform-origin: center;
@@ -269,11 +322,17 @@ html.game-lock body {
 }
 @keyframes puddle-in {
   0%,
-  52% {
+  50% {
+    opacity: 0;
     transform: scale(0.1);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(0.15);
   }
   85%,
   100% {
+    opacity: 1;
     transform: none;
   }
 }
@@ -296,6 +355,9 @@ html.game-lock body {
 
 @media (prefers-reduced-motion: reduce) {
   .blob,
+  .paw-poke,
+  .vanish,
+  .cup-tip-late,
   .shake,
   .tint,
   .tick,

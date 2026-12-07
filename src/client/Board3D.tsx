@@ -154,6 +154,17 @@ function freeze(root: Group): Group {
   return out;
 }
 
+/** Frees the GPU memory of everything under `root`. */
+function release(root: Object3D) {
+  root.traverse((o) => {
+    const m = o as Mesh;
+    m.geometry?.dispose();
+    const mat = m.material as Material | Material[] | undefined;
+    if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
+    else mat?.dispose();
+  });
+}
+
 /** A soft dark patch under a piece, standing in for a shadow. */
 function shadow(w: number, d: number, opacity = 0.17, still = false): Mesh {
   const m = new Mesh(flat(w, d, Math.min(w, d) * 0.42), still ? basicS(C.ink, opacity) : basic(C.ink, opacity));
@@ -653,6 +664,7 @@ class DeskScene {
     for (const [t, g] of this.napkins) {
       if (!want.has(t)) {
         this.scene.remove(g);
+        release(g);
         this.napkins.delete(t);
       }
     }
@@ -683,6 +695,7 @@ class DeskScene {
   }
 
   setHeat(heat: number[] | null) {
+    release(this.heatGroup);
     this.heatGroup.clear();
     if (heat) {
       const max = Math.max(1, ...heat);
@@ -859,13 +872,7 @@ class DeskScene {
   dispose() {
     cancelAnimationFrame(this.raf);
     this.canvas.removeEventListener('webglcontextlost', this.lost);
-    this.scene.traverse((o: Object3D) => {
-      const m = o as Mesh;
-      m.geometry?.dispose();
-      const mat = m.material as Material | Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-      else mat?.dispose();
-    });
+    release(this.scene);
     this.renderer.dispose();
   }
 }

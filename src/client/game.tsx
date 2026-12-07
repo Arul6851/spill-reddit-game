@@ -1,9 +1,9 @@
 import './index.css';
 
-import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { showLoginPrompt, showToast } from '@devvit/web/client';
-import { betterThanPercent, simulate } from '../shared/engine';
+import { betterThanPercent, simulate, solve } from '../shared/engine';
 import type { Outcome } from '../shared/engine';
 import type { InitResponse, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
 import { Board, STEP_MS } from './Board';
@@ -311,6 +311,7 @@ export const App = () => {
         isPractice || !result ? (
           <PracticeCard
             outcome={shown}
+            desk={desk}
             napkins={desk.napkins}
             result={result}
             loggedIn={init.loggedIn}
@@ -416,7 +417,7 @@ function ResultCard(props: {
   const { result: r } = props;
   const o = r.outcome;
   return (
-    <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
+    <section className="sheet result-card max-h-[calc(100dvh-56px)] overflow-y-auto rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
       <h2 className="display text-[19px] leading-[1.22]">{headline(o)}</h2>
       <div className="mt-2 flex items-center gap-3.5">
         <Score score={o.score} max={o.maxScore} />
@@ -466,6 +467,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 function PracticeCard(props: {
   outcome: Outcome;
+  desk: PublicDesk;
   napkins: number;
   result: ResultPayload | null;
   loggedIn: boolean;
@@ -476,11 +478,19 @@ function PracticeCard(props: {
 }) {
   const o = props.outcome;
   const r = props.result;
+  // Without a scored attempt there is no histogram from the server, so count the layouts here.
+  // The desk is public; only the rarity line is shown, never the answer.
+  const own = useMemo(() => (r ? null : solve(props.desk)), [r, props.desk]);
+  const hist = r ? r.hist : own!.hist;
+  const total = r ? r.rarity.total : own!.total;
+  const bestCount = r ? r.rarity.bestCount : own!.bestCount;
   return (
-    <section className="sheet rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-5 pb-4 pt-4" aria-live="polite">
-      <h2 className="display text-[21px] leading-snug">{headline(o)}</h2>
-      <Score score={o.score} max={o.maxScore} />
-      {r && <p className="mt-2 text-[15px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(r.hist, r.rarity.total, o.score), r.rarity.total, r.rarity.bestCount, props.napkins)}</p>}
+    <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-4 pt-3.5" aria-live="polite">
+      <h2 className="display text-[19px] leading-[1.22]">{headline(o)}</h2>
+      <div className="mt-2 flex items-center gap-3.5">
+        <Score score={o.score} max={o.maxScore} />
+        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.napkins)}</p>
+      </div>
       {props.saveError ? (
         <p className="mt-2 text-[15px] leading-snug" style={{ color: C.lost }}>
           {props.saveError}

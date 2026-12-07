@@ -177,9 +177,9 @@ export function Napkin({ x, y, className }: At & { className?: string | undefine
 }
 
 /** The cat's paw, reaching in along `deg` (0 = from the left edge towards the right). */
-export function Paw({ x, y, deg, className, style }: At & { deg: number; className?: string | undefined; style?: CSSProperties | undefined }) {
+export function Paw({ x, y, deg, size = 1, className, style }: At & { deg: number; size?: number; className?: string | undefined; style?: CSSProperties | undefined }) {
   return (
-    <g transform={`translate(${x + 50} ${y + 50}) rotate(${deg}) scale(1.45)`}>
+    <g transform={`translate(${x + 50} ${y + 50}) rotate(${deg}) scale(${size})`}>
       <g className={className} style={style}>
         <path d="M-420 0H-44" stroke={C.ink} strokeWidth="62" strokeLinecap="round" />
         <path d="M-420 0H-44" stroke={C.paw} strokeWidth="54" strokeLinecap="round" />

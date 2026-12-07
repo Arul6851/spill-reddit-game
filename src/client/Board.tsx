@@ -321,6 +321,7 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
             x={col(cup.tile) * 100}
             y={row(cup.tile) * 100}
             deg={cup.deg}
+            size={1.45}
             className="paw-push"
             style={{ ['--px' as string]: `${-reach(cup.deg)}px`, ['--py' as string]: '0px' }}
           />
@@ -331,6 +332,7 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
             x={cup2.x}
             y={cup2.y}
             deg={cup2.deg}
+            size={1.45}
             className="paw-poke"
             style={{ ['--px' as string]: `${-reach(cup2.deg)}px`, ['--py' as string]: '0px', ['--delay' as string]: `${Math.max(0, lateTipMs - 600)}ms` }}
           />

@@ -46,6 +46,15 @@ function Scene() {
   );
 }
 
+/** Time left until the next daily desk at 00:05 UTC, as "5 h" or "40 min". */
+function untilNext(now = Date.now()): string {
+  const d = new Date(now);
+  let next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 5);
+  if (next <= now) next += 24 * 3600 * 1000;
+  const mins = Math.ceil((next - now) / 60000);
+  return mins >= 60 ? `${Math.round(mins / 60)} h` : `${mins} min`;
+}
+
 export const Splash = () => {
   const [data, setData] = useState<InitResponse | null>(null);
 
@@ -83,7 +92,7 @@ export const Splash = () => {
         </button>
         <p className="mt-2 min-h-[20px] text-center text-[14.5px] opacity-85">
           {r
-            ? `You saved ${r.outcome.score} of ${r.outcome.maxScore} today`
+            ? `You saved ${r.outcome.score} of ${r.outcome.maxScore}${data?.kind === 'community' ? '' : ` today. Next desk in ${untilNext()}.`}`
             : data && data.players > 0
               ? `${data.players} ${data.players === 1 ? 'player has' : 'players have'} tried this desk. ${data.laptopPercent}% saved the laptop.`
               : ''}

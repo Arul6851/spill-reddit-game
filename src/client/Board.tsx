@@ -181,9 +181,11 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
     const t0 = Math.min(...it.tiles);
     const x = col(t0) * 100;
     const y = row(t0) * 100;
-    const wide = it.tiles.length > 1;
+    // The laptop lies across two tiles, side by side or one above the other.
+    const tall = it.tiles.length > 1 && it.tiles[1]! - it.tiles[0]! === W;
+    const wide = it.tiles.length > 1 && !tall;
     const art =
-      it.ch === 'L' ? <Laptop x={x} y={y} /> : it.ch === 'P' ? <Phone x={x} y={y} /> : it.ch === 'N' ? <Notebook x={x} y={y} /> : <Cookie x={x} y={y} />;
+      it.ch === 'L' ? <Laptop x={x} y={y} tall={tall} /> : it.ch === 'P' ? <Phone x={x} y={y} /> : it.ch === 'N' ? <Notebook x={x} y={y} /> : <Cookie x={x} y={y} />;
     const isLost = spill && lostSet.has(it.ch);
     const firstWet = isLost && wet ? Math.min(...it.tiles.map((t) => (wet[t]! >= 0 ? wet[t]! : 99))) : 0;
     const delay = animate ? Math.max(0, (firstWet - 1) * STEP_MS + STEP_MS * 0.7) : 0;
@@ -197,7 +199,7 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
             x={x + 6}
             y={y + 6}
             width={wide ? 188 : 88}
-            height="88"
+            height={tall ? 188 : 88}
             rx="16"
             fill={C.lost}
             fillOpacity="0.45"

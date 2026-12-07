@@ -11,6 +11,7 @@
  *   - the best layout is rare but real,
  *   - a sensible player still saves something,
  *   - placing napkins one at a time, each time taking the best single move, does not find the best layout.
+ * Then each desk is turned or mirrored, so the coffee comes from a different side each day.
  */
 import { writeFileSync } from 'node:fs';
 import { W, TILES, simulate, solve } from '../src/shared/engine.ts';
@@ -166,6 +167,32 @@ while (plain.length || two.length || late.length) {
   playlist.push(next);
   day++;
 }
+
+// The coffee comes from a different side of the desk each day: the desks are turned and mirrored in turn.
+// The spread rule is the same from every side, so a turned desk keeps every count and its best layout.
+// Day 1 keeps its desk as made (its post was already live when this step was added).
+const n = W - 1;
+const TURNS: ((x: number, y: number) => [number, number])[] = [
+  (x, y) => [x, y], // coffee from the top
+  (x, y) => [x, n - y], // from the bottom
+  (x, y) => [n - y, x], // from the right
+  (x, y) => [y, x], // from the left
+  (x, y) => [n - x, y], // from the top, mirrored
+  (x, y) => [n - x, n - y], // from the bottom, mirrored
+  (x, y) => [n - y, n - x], // from the right, mirrored
+  (x, y) => [y, n - x], // from the left, mirrored
+];
+playlist.forEach((d, i) => {
+  const f = (t: number): number => {
+    const [x, y] = TURNS[i % TURNS.length](t % W, Math.floor(t / W));
+    return y * W + x;
+  };
+  const g: string[] = new Array(TILES);
+  for (let t = 0; t < TILES; t++) g[f(t)] = d.grid[t];
+  d.grid = g.join('');
+  d.bestLayout = d.bestLayout.map(f).sort((a, b) => a - b);
+  if (simulate(d, d.bestLayout).score !== d.best) throw new Error(d.id + ': turning it changed the best score');
+});
 
 writeFileSync(new URL('../src/server/desks.json', import.meta.url), JSON.stringify({ version: 1, width: W, height: TILES / W, desks: playlist }, null, 1));
 console.log('desks: ' + playlist.length + '  seconds: ' + ((Date.now() - t0) / 1000).toFixed(1));

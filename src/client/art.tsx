@@ -40,23 +40,34 @@ export function Book({ x, y, seed }: At & { seed: number }) {
   );
 }
 
-/** The laptop covers two tiles side by side. */
-export function Laptop({ x, y }: At) {
+/** The laptop covers two tiles side by side, or one above the other when `tall`. */
+export function Laptop({ x, y, tall = false }: At & { tall?: boolean }) {
   const keys: ReactNode[] = [];
   for (let r = 0; r < 3; r++) {
     for (let k = 0; k < 11; k++) {
       keys.push(<rect key={`${r}-${k}`} x={30 + k * 13} y={56 + r * 8} width="9.5" height="5" rx="1.5" fill={C.ink} opacity="0.72" />);
     }
   }
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <rect x="10" y="17" width="180" height="76" rx="12" fill={C.edge} />
+  const body = (
+    <>
       <rect x="10" y="7" width="180" height="42" rx="11" fill={C.ink} />
       <rect x="20" y="14" width="160" height="28" rx="5" fill={C.books[0]} />
       <path d="M128 14l-30 28h-16l30-28z" fill={C.napkin} opacity="0.16" />
       <rect x="10" y="45" width="180" height="42" rx="11" fill={C.napkin} stroke={C.ink} strokeWidth="4" />
       {keys}
       <rect x="78" y="80" width="44" height="4" rx="2" fill={C.ink} opacity="0.25" />
+    </>
+  );
+  // The card edge under it always sits lower down the desk, whichever way the laptop faces.
+  return tall ? (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="13" y="20" width="80" height="176" rx="12" fill={C.edge} />
+      <g transform="rotate(90 50 50)">{body}</g>
+    </g>
+  ) : (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="10" y="17" width="180" height="76" rx="12" fill={C.edge} />
+      {body}
     </g>
   );
 }

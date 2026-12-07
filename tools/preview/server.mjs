@@ -64,6 +64,12 @@ for (let i = 0; i < seedPlayers; i++) {
   await game.submitAttempt(store, { postId: 't3_demo', userId: `t2_seed${i}`, napkins, now: NOW, offset });
 }
 
+// Every desk gets a post of its own, t3_day1 to t3_day36, for a quick look at each one.
+for (let d = 1; d <= 36; d++) {
+  const dk = deskMod.deskForDay(d);
+  await store.hSet(game.keys.post(`t3_day${d}`), { deskId: dk.id, day: String(d), kind: 'daily' });
+}
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 function postFrom(req) {
@@ -116,6 +122,18 @@ http
         } else out = { type: 'error', message: 'not found' };
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify(out));
+        return;
+      }
+      if (url.pathname === '/gallery.html') {
+        // A wall of desks: /gallery.html?from=1&to=18
+        const from = Number(url.searchParams.get('from') ?? 1);
+        const to = Number(url.searchParams.get('to') ?? 18);
+        let cells = '';
+        for (let d = from; d <= to; d++) {
+          cells += `<div class="c"><iframe src="/game.html?post=t3_day${d}&user=t2_gallery"></iframe><b>${d}</b></div>`;
+        }
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.end(`<!doctype html><style>body{margin:0;display:grid;grid-template-columns:repeat(6,180px);background:#ccc}.c{position:relative;width:180px;height:300px;overflow:hidden}iframe{width:360px;height:600px;border:0;transform:scale(.5);transform-origin:0 0}b{position:absolute;right:4px;top:2px;font:16px sans-serif;background:#fff;padding:0 4px}</style>${cells}`);
         return;
       }
       const file = join(repo, 'dist/client', url.pathname === '/' ? 'game.html' : url.pathname);

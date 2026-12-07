@@ -1,0 +1,205 @@
+/**
+ * Spill engine.
+ *
+ * Pure functions with no platform imports. The client, the server and the desk
+ * generator all use this one file, so a layout always scores the same everywhere.
+ * Keep it free of Devvit, DOM and Node imports.
+ */
+
+export const W = 7;
+export const H = 7;
+export const TILES = W * H;
+
+/** Points per item. An item is lost if any tile it covers gets wet. */
+export const POINTS: Record<string, number> = { L: 5, P: 3, N: 2, C: 1 };
+export const MAX_SCORE = 11;
+
+/**
+ * grid: TILES characters, row by row from the top-left corner.
+ *   '.' empty desk        'B' books (coffee cannot pass)
+ *   'L' laptop (2 tiles)  'P' phone   'N' notebook   'C' cookie
+ *   '~' the first puddle, wet at step 0
+ *   '2' the second cup, wet from step `cup2Start`
+ */
+export type Puzzle = {
+  grid: string;
+  /** How many steps the coffee spreads. */
+  steps: number;
+  /** How many napkins the player gets. */
+  napkins: number;
+  /** Step at which the second cup tips. 0 means together with the first. Only used when the grid has '2' tiles. */
+  cup2Start?: number;
+};
+
+export type Outcome = {
+  /** Step at which each tile gets wet, or -1 if it stays dry. Drives the spill animation. */
+  wetAt: number[];
+  score: number;
+  /** Highest score this desk allows if nothing gets wet. */
+  maxScore: number;
+  laptopSaved: boolean;
+  /** Item letters that stayed dry, and those that did not. */
+  saved: string[];
+  lost: string[];
+};
+
+export type Solution = {
+  /** Best score any layout can reach. */
+  best: number;
+  /** Number of layouts that use every napkin. */
+  total: number;
+  /** hist[s] = number of layouts that score exactly s, for s = 0..MAX_SCORE. */
+  hist: number[];
+  /** Number of layouts that reach `best`. */
+  bestCount: number;
+  /** Up to 8 example layouts that reach `best`. */
+  bestLayouts: number[][];
+  /** Score with no napkins at all. */
+  noNapkins: number;
+};
+
+type Prep = {
+  blockedBase: Uint8Array;
+  src0: number[];
+  src2: number[];
+  start2: number;
+  items: { ch: string; tiles: number[]; pts: number }[];
+  free: number[];
+  maxScore: number;
+};
+
+function prepare(p: Puzzle): Prep {
+  if (p.grid.length !== TILES) throw new Error('grid must have ' + TILES + ' tiles');
+  const blockedBase = new Uint8Array(TILES);
+  const src0: number[] = [];
+  const src2: number[] = [];
+  const free: number[] = [];
+  const byItem: Record<string, number[]> = {};
+  for (let i = 0; i < TILES; i++) {
+    const ch = p.grid[i];
+    if (ch === 'B') blockedBase[i] = 1;
+    else if (ch === '~') src0.push(i);
+    else if (ch === '2') src2.push(i);
+    else if (ch === '.') free.push(i);
+    else if (ch in POINTS) (byItem[ch] = byItem[ch] || []).push(i);
+    else throw new Error('unknown tile "' + ch + '" at ' + i);
+  }
+  const items = Object.keys(byItem).map((ch) => ({ ch, tiles: byItem[ch], pts: POINTS[ch] }));
+  let maxScore = 0;
+  for (const it of items) maxScore += it.pts;
+  const start2 = src2.length ? (p.cup2Start ?? 0) : -1;
+  return { blockedBase, src0, src2, start2, items, free, maxScore };
+}
+
+function spread(p: Puzzle, prep: Prep, napkins: number[], wet: Int8Array, blocked: Uint8Array, queue: Int16Array): void {
+  blocked.set(prep.blockedBase);
+  for (let i = 0; i < napkins.length; i++) blocked[napkins[i]] = 1;
+  wet.fill(-1);
+  let qh = 0;
+  let qt = 0;
+  for (const s of prep.src0) { wet[s] = 0; queue[qt++] = s; }
+  if (prep.start2 === 0) for (const s of prep.src2) { if (wet[s] === -1) { wet[s] = 0; queue[qt++] = s; } }
+  for (let t = 0; t < p.steps; t++) {
+    const end = qt;
+    while (qh < end) {
+      const c = queue[qh++];
+      const x = c % W;
+      if (x > 0) { const n = c - 1; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
+      if (x < W - 1) { const n = c + 1; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
+      if (c >= W) { const n = c - W; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
+      if (c < TILES - W) { const n = c + W; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
+    }
+    if (prep.start2 === t + 1) for (const s of prep.src2) { if (wet[s] === -1) { wet[s] = t + 1; queue[qt++] = s; } }
+  }
+}
+
+function scoreOf(prep: Prep, wet: Int8Array): number {
+  let s = 0;
+  for (const it of prep.items) {
+    let dry = true;
+    for (const t of it.tiles) if (wet[t] !== -1) { dry = false; break; }
+    if (dry) s += it.pts;
+  }
+  return s;
+}
+
+/** Tiles a napkin may go on. */
+export function freeTiles(p: Puzzle): number[] {
+  return prepare(p).free;
+}
+
+/** True if the layout uses at most `p.napkins` distinct empty tiles. Always check this on the server. */
+export function isValidLayout(p: Puzzle, napkins: unknown): napkins is number[] {
+  if (!Array.isArray(napkins) || napkins.length > p.napkins) return false;
+  const free = new Set(prepare(p).free);
+  const seen = new Set<number>();
+  for (const n of napkins) {
+    if (!Number.isInteger(n) || !free.has(n) || seen.has(n)) return false;
+    seen.add(n);
+  }
+  return true;
+}
+
+/** Run one spill. `napkins` are tile indexes; validate them first with isValidLayout. */
+export function simulate(p: Puzzle, napkins: number[]): Outcome {
+  const prep = prepare(p);
+  const wet = new Int8Array(TILES);
+  spread(p, prep, napkins, wet, new Uint8Array(TILES), new Int16Array(TILES));
+  const saved: string[] = [];
+  const lost: string[] = [];
+  let score = 0;
+  for (const it of prep.items) {
+    let dry = true;
+    for (const t of it.tiles) if (wet[t] !== -1) { dry = false; break; }
+    if (dry) { saved.push(it.ch); score += it.pts; } else lost.push(it.ch);
+  }
+  return { wetAt: Array.from(wet), score, maxScore: prep.maxScore, laptopSaved: saved.indexOf('L') !== -1, saved, lost };
+}
+
+/** Try every layout that uses all the napkins. About 40,000 layouts for a normal desk; run it on the server or offline, never per frame. */
+export function solve(p: Puzzle): Solution {
+  const prep = prepare(p);
+  const free = prep.free;
+  const k = Math.min(p.napkins, free.length);
+  const wet = new Int8Array(TILES);
+  const blocked = new Uint8Array(TILES);
+  const queue = new Int16Array(TILES);
+  const hist: number[] = new Array(MAX_SCORE + 1).fill(0);
+  const bestLayouts: number[][] = [];
+  let best = -1;
+  let bestCount = 0;
+  let total = 0;
+  const idx: number[] = [];
+  for (let i = 0; i < k; i++) idx.push(i);
+  const layout: number[] = new Array(k).fill(0);
+  for (;;) {
+    for (let i = 0; i < k; i++) layout[i] = free[idx[i]];
+    spread(p, prep, layout, wet, blocked, queue);
+    const s = scoreOf(prep, wet);
+    hist[s]++;
+    total++;
+    if (s > best) { best = s; bestCount = 1; bestLayouts.length = 0; bestLayouts.push(layout.slice()); }
+    else if (s === best) { bestCount++; if (bestLayouts.length < 8) bestLayouts.push(layout.slice()); }
+    let i = k - 1;
+    while (i >= 0 && idx[i] === free.length - k + i) i--;
+    if (i < 0) break;
+    idx[i]++;
+    for (let j = i + 1; j < k; j++) idx[j] = idx[j - 1] + 1;
+  }
+  spread(p, prep, [], wet, blocked, queue);
+  return { best, total, hist, bestCount, bestLayouts, noNapkins: scoreOf(prep, wet) };
+}
+
+/** Share of all layouts that score strictly less than `score`, as a whole percent rounded down. */
+export function betterThanPercent(hist: number[], total: number, score: number): number {
+  let lower = 0;
+  for (let s = 0; s < score && s < hist.length; s++) lower += hist[s];
+  return total > 0 ? Math.floor((100 * lower) / total) : 0;
+}
+
+/** Number of layouts that score at least `score`. */
+export function atLeastCount(hist: number[], score: number): number {
+  let n = 0;
+  for (let s = Math.max(0, score); s < hist.length; s++) n += hist[s];
+  return n;
+}

@@ -1,60 +1,94 @@
 import './index.css';
 
-import { navigateTo } from '@devvit/web/client';
-import { context, requestExpandedMode } from '@devvit/web/client';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { requestExpandedMode } from '@devvit/web/client';
+import type { InitResponse } from '../shared/api';
+import { C, Cup, Laptop, Paw } from './art';
+import { PITCH } from './copy';
+import { Sign } from './Sign';
+
+/** Feed card art: the paw mid-push, the puddle reaching for the laptop. */
+function Scene() {
+  return (
+    <svg viewBox="0 0 460 214" className="block h-full w-full" role="img" aria-label="A cat's paw pushes a mug over. Coffee runs towards a laptop.">
+      <defs>
+        <clipPath id="scene-clip">
+          <rect x="8" y="10" width="444" height="190" rx="26" />
+        </clipPath>
+        <filter id="scene-goo" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
+        </filter>
+      </defs>
+      <rect x="8" y="22" width="444" height="190" rx="26" fill={C.edge} />
+      <rect x="8" y="10" width="444" height="190" rx="26" fill={C.oak} />
+      <g clipPath="url(#scene-clip)">
+        <path d="M0 70c120-12 220 8 330-4s100-6 140 0M0 162c110 8 230-10 330 2s90 8 140-4" stroke={C.edge} strokeOpacity="0.35" strokeWidth="3" fill="none" />
+        <g filter="url(#scene-goo)">
+          <rect x="226" y="66" width="70" height="70" rx="26" fill={C.coffee} />
+          <rect x="176" y="78" width="66" height="58" rx="24" fill={C.coffee} />
+          <rect x="250" y="110" width="58" height="54" rx="22" fill={C.coffee} />
+          <circle cx="168" cy="96" r="10" fill={C.coffee} />
+        </g>
+        <g filter="url(#scene-goo)" opacity="0.85">
+          <rect x="238" y="78" width="34" height="18" rx="9" fill={C.coffeeHi} />
+          <rect x="190" y="88" width="28" height="14" rx="7" fill={C.coffeeHi} />
+        </g>
+        <Laptop x={-6} y={52} />
+        <g transform="rotate(-14 330 102)">
+          <Cup x={280} y={52} deg={180} />
+        </g>
+        <Paw x={336} y={56} deg={180} />
+      </g>
+    </svg>
+  );
+}
 
 export const Splash = () => {
+  const [data, setData] = useState<InitResponse | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch('/api/init');
+        const json = (await res.json()) as InitResponse;
+        if (res.ok && json.type === 'init') setData(json);
+      } catch (err) {
+        console.error('init failed', err);
+      }
+    })();
+  }, []);
+
+  const r = data?.result;
+  const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
+
   return (
-    <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
-      <img
-        className="object-contain w-1/2 max-w-[250px] mx-auto"
-        src="/snoo.png"
-        alt="Snoo"
-      />
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white">
-          Hey {context.username ?? 'user'} 👋
-        </h1>
-        <p className="text-base text-center text-gray-600 dark:text-gray-300">
-          Edit{' '}
-          <span className="bg-[#e5ebee] dark:bg-gray-700 px-1 py-0.5 rounded">
-            src/client/splash.tsx
-          </span>{' '}
-          to get started.
+    <div className="mx-auto flex h-full min-h-[100dvh] max-w-[460px] flex-col px-4 pb-4 pt-3">
+      <div className="h-[30%] min-h-[118px] shrink-0">
+        <Scene />
+      </div>
+      <div className="mt-2.5 flex items-baseline justify-between gap-3">
+        <h1 className="display text-[30px] leading-none">Spill</h1>
+        <p className="display min-h-[22px] truncate text-[17px] leading-none opacity-85">{data ? `Day ${data.day}: ${data.dayTitle}` : ''}</p>
+      </div>
+      <p className="mt-2 text-[16px] leading-snug">{PITCH}</p>
+      <div className="mt-3">
+        <Sign days={data ? data.sign.daysSince : null} compact />
+      </div>
+      <div className="mt-auto pt-3">
+        <button className="btn btn-primary w-full text-[20px]" style={{ minHeight: 54 }} onClick={open}>
+          {r ? 'See your result' : 'Play'}
+        </button>
+        <p className="mt-2 min-h-[20px] text-center text-[14.5px] opacity-85">
+          {r
+            ? `You saved ${r.outcome.score} of ${r.outcome.maxScore} today`
+            : data && data.players > 0
+              ? `${data.players} ${data.players === 1 ? 'player has' : 'players have'} tried this desk. ${data.laptopPercent}% saved the laptop.`
+              : ''}
         </p>
       </div>
-      <div className="flex items-center justify-center mt-5">
-        <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-auto h-10 rounded-full cursor-pointer transition-colors px-4 hover:bg-[#c23300] dark:hover:bg-orange-700"
-          onClick={(e) => requestExpandedMode(e.nativeEvent, 'game')}
-        >
-          Tap to Start
-        </button>
-      </div>
-      <footer className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 text-[0.8em] text-gray-600 dark:text-gray-400">
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
-        </button>
-      </footer>
     </div>
   );
 };

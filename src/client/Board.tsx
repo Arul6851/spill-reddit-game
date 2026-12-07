@@ -1,0 +1,295 @@
+import { useMemo } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { W, H, TILES } from '../shared/engine';
+import type { PublicDesk } from '../shared/api';
+import { Book, C, Cookie, Cup, Laptop, Napkin, Notebook, Paw, Phone, Tick } from './art';
+
+export const STEP_MS = 350;
+
+export type BoardMode =
+  | { kind: 'intro' }
+  | { kind: 'play' }
+  | { kind: 'spill'; wetAt: number[]; animate: boolean; lost: string[]; saved: string[] };
+
+type Props = {
+  desk: PublicDesk;
+  napkins: number[];
+  mode: BoardMode;
+  /** Changing it restarts the spill animation. */
+  runKey: number;
+  heat?: number[] | null;
+  interactive: boolean;
+  onTile?: (tile: number) => void;
+  onSkipIntro?: () => void;
+};
+
+type Layout = {
+  books: number[];
+  items: { ch: string; tiles: number[] }[];
+  puddle: number[];
+  cup2: number[];
+  free: Set<number>;
+  cup: { tile: number; deg: number; from: { x: number; y: number } } | null;
+  cup2At: { tile: number; deg: number } | null;
+};
+
+const col = (t: number) => t % W;
+const row = (t: number) => Math.floor(t / W);
+
+function nearestEdge(t: number): { x: number; y: number; deg: number } {
+  const c = col(t);
+  const r = row(t);
+  const d = [
+    { dist: c, x: -1, y: 0, deg: 0 },
+    { dist: W - 1 - c, x: 1, y: 0, deg: 180 },
+    { dist: r, x: 0, y: -1, deg: 90 },
+    { dist: H - 1 - r, x: 0, y: 1, deg: -90 },
+  ].sort((a, b) => a.dist - b.dist)[0]!;
+  return { x: d.x, y: d.y, deg: d.deg };
+}
+
+/** The mug lies on the puddle tile closest to an edge, mouth towards the rest of the desk. */
+function cupFor(tiles: number[]) {
+  if (!tiles.length) return null;
+  let best = tiles[0]!;
+  let bestDist = 99;
+  for (const t of tiles) {
+    const dist = Math.min(col(t), W - 1 - col(t), row(t), H - 1 - row(t));
+    if (dist < bestDist) {
+      best = t;
+      bestDist = dist;
+    }
+  }
+  const edge = nearestEdge(best);
+  // The paw comes in from the edge, so the mouth points away from it.
+  return { tile: best, deg: edge.deg, from: { x: edge.x, y: edge.y } };
+}
+
+export function layoutOf(desk: PublicDesk): Layout {
+  const books: number[] = [];
+  const byItem: Record<string, number[]> = {};
+  const puddle: number[] = [];
+  const cup2: number[] = [];
+  const free = new Set<number>();
+  for (let t = 0; t < TILES; t++) {
+    const ch = desk.grid[t];
+    if (ch === 'B') books.push(t);
+    else if (ch === '~') puddle.push(t);
+    else if (ch === '2') cup2.push(t);
+    else if (ch === '.') free.add(t);
+    else if (ch) (byItem[ch] = byItem[ch] ?? []).push(t);
+  }
+  const items = Object.keys(byItem).map((ch) => ({ ch, tiles: byItem[ch]! }));
+  const c2 = cupFor(cup2);
+  return { books, items, puddle, cup2, free, cup: cupFor(puddle), cup2At: c2 ? { tile: c2.tile, deg: c2.deg } : null };
+}
+
+/** For each wet tile, the neighbour the coffee came from (or itself for a source). */
+function sourceOf(wetAt: number[], t: number): number {
+  const s = wetAt[t]!;
+  if (s <= 0) return t;
+  const c = col(t);
+  const n = [c > 0 ? t - 1 : -1, c < W - 1 ? t + 1 : -1, t - W, t + W];
+  for (const m of n) if (m >= 0 && m < TILES && wetAt[m] === s - 1) return m;
+  return t;
+}
+
+export const ITEM_NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
+
+export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, onSkipIntro }: Props) {
+  const lay = useMemo(() => layoutOf(desk), [desk]);
+  const napkinSet = new Set(napkins);
+  const spill = mode.kind === 'spill' ? mode : null;
+  const animate = spill?.animate ?? false;
+  const twoCupsNow = desk.kind === 'two-cups' || (desk.cup2Start ?? 0) === 0;
+
+  // Coffee: rounded tiles under a goo filter, so neighbours merge into one puddle.
+  const blobs: ReactNode[] = [];
+  const shines: ReactNode[] = [];
+  const wet = spill?.wetAt ?? null;
+  for (let t = 0; t < TILES; t++) {
+    let step: number;
+    if (wet) step = wet[t]!;
+    else if (lay.puddle.includes(t) || (twoCupsNow && lay.cup2.includes(t))) step = 0;
+    else step = -1;
+    if (step < 0) continue;
+    const x = col(t) * 100;
+    const y = row(t) * 100;
+    let cls: string | undefined;
+    let style: CSSProperties | undefined;
+    if (mode.kind === 'intro' && step === 0) {
+      cls = 'puddle-in';
+    } else if (animate && step > 0) {
+      const src = sourceOf(wet!, t);
+      cls = 'blob';
+      style = {
+        ['--delay' as string]: `${(step - 1) * STEP_MS}ms`,
+        ['--dx' as string]: `${(col(src) - col(t)) * 62}px`,
+        ['--dy' as string]: `${(row(src) - row(t)) * 62}px`,
+      };
+    }
+    blobs.push(<rect key={`b${t}-${runKey}`} className={cls} style={style} x={x + 2} y={y + 2} width="96" height="96" rx="30" fill={C.coffee} />);
+    shines.push(
+      <rect key={`s${t}-${runKey}`} className={cls} style={style} x={x + 18} y={y + 16} width="44" height="26" rx="13" fill={C.coffeeHi} />
+    );
+  }
+
+  // Items, with a tint and a shake when lost and a tick when saved.
+  const lostSet = new Set(spill?.lost ?? []);
+  const endDelay = desk.steps * STEP_MS + 120;
+  const itemNodes: ReactNode[] = [];
+  const marks: ReactNode[] = [];
+  for (const it of lay.items) {
+    const t0 = Math.min(...it.tiles);
+    const x = col(t0) * 100;
+    const y = row(t0) * 100;
+    const wide = it.tiles.length > 1;
+    const art =
+      it.ch === 'L' ? <Laptop x={x} y={y} /> : it.ch === 'P' ? <Phone x={x} y={y} /> : it.ch === 'N' ? <Notebook x={x} y={y} /> : <Cookie x={x} y={y} />;
+    const isLost = spill && lostSet.has(it.ch);
+    const firstWet = isLost && wet ? Math.min(...it.tiles.map((t) => (wet[t]! >= 0 ? wet[t]! : 99))) : 0;
+    const delay = animate ? Math.max(0, (firstWet - 1) * STEP_MS + STEP_MS * 0.7) : 0;
+    itemNodes.push(
+      <g key={`i${it.ch}-${runKey}`} className={isLost && animate ? 'piece shake' : 'piece'} style={{ ['--delay' as string]: `${delay}ms` }}>
+        {art}
+        {isLost && (
+          <rect
+            className={animate ? 'tint' : undefined}
+            style={{ ['--delay' as string]: `${delay}ms` }}
+            x={x + 6}
+            y={y + 6}
+            width={wide ? 188 : 88}
+            height="88"
+            rx="16"
+            fill={C.lost}
+            fillOpacity="0.45"
+            stroke={C.lost}
+            strokeWidth="5"
+          />
+        )}
+      </g>
+    );
+    if (spill && !isLost) {
+      marks.push(<Tick key={`t${it.ch}-${runKey}`} x={x + (wide ? 184 : 84)} y={y + 16} delay={animate ? endDelay : 0} />);
+    }
+  }
+
+  const heatMax = heat ? Math.max(1, ...heat) : 1;
+  const cup = lay.cup;
+  const introPaw = mode.kind === 'intro' && cup;
+
+  return (
+    <div className="relative w-full" style={{ aspectRatio: '740 / 762' }}>
+      <svg viewBox="-20 -20 740 762" className="absolute inset-0 h-full w-full" aria-hidden="true">
+        <defs>
+          <filter id="goo" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur" />
+            <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
+          </filter>
+          <clipPath id="desk-clip">
+            <rect x="-12" y="-12" width="724" height="724" rx="26" />
+          </clipPath>
+        </defs>
+
+        {/* The desk: an oak top on a thicker edge, like cut card. */}
+        <rect x="-12" y="2" width="724" height="736" rx="26" fill={C.edge} />
+        <rect x="-12" y="-12" width="724" height="724" rx="26" fill={C.oak} />
+        <g clipPath="url(#desk-clip)" stroke={C.edge} strokeOpacity="0.35" strokeWidth="3" fill="none" strokeLinecap="round">
+          <path d="M-20 118c140-14 260 10 380-4s240-18 380-2" />
+          <path d="M-20 334c170-12 290 14 420 0s200-10 340 4" />
+          <path d="M-20 552c120 10 280-12 400 2s230 12 340-6" />
+        </g>
+        {Array.from({ length: TILES }, (_, t) =>
+          lay.free.has(t) ? <rect key={t} x={col(t) * 100 + 10} y={row(t) * 100 + 10} width="80" height="80" rx="16" fill={C.edge} opacity="0.13" /> : null
+        )}
+
+        {heat && (
+          <g>
+            {heat.map((h, t) =>
+              h > 0 ? (
+                <rect key={`h${t}`} x={col(t) * 100 + 4} y={row(t) * 100 + 4} width="92" height="92" rx="18" fill={C.paw} opacity={0.18 + 0.72 * (h / heatMax)} />
+              ) : null
+            )}
+          </g>
+        )}
+
+        <g filter="url(#goo)">{blobs}</g>
+        <g filter="url(#goo)" opacity="0.85">
+          {shines}
+        </g>
+
+        {lay.books.map((t, i) => (
+          <Book key={`bk${t}`} x={col(t) * 100} y={row(t) * 100} seed={t + i} />
+        ))}
+        {itemNodes}
+
+        {cup && (
+          <Cup
+            x={col(cup.tile) * 100}
+            y={row(cup.tile) * 100}
+            deg={cup.deg}
+            className={mode.kind === 'intro' ? 'cup-tip' : undefined}
+            style={{ ['--from' as string]: '-90deg' }}
+          />
+        )}
+        {lay.cup2At && <Cup x={col(lay.cup2At.tile) * 100} y={row(lay.cup2At.tile) * 100} deg={lay.cup2At.deg} label={twoCupsNow ? undefined : String(desk.cup2Start)} />}
+
+        {napkins.map((t) => (
+          <Napkin key={`n${t}`} x={col(t) * 100} y={row(t) * 100} className="piece napkin-drop" />
+        ))}
+
+        {heat &&
+          heat.map((h, t) =>
+            h > 0 && h >= heatMax * 0.5 ? (
+              <text key={`hn${t}`} x={col(t) * 100 + 50} y={row(t) * 100 + 92} textAnchor="middle" fontSize="22" fill={C.ink} className="display">
+                {h}
+              </text>
+            ) : null
+          )}
+
+        {marks}
+
+        {introPaw && (
+          <Paw
+            x={col(cup.tile) * 100}
+            y={row(cup.tile) * 100}
+            deg={cup.deg}
+            className="paw-push"
+            style={{ ['--px' as string]: '-260px', ['--py' as string]: '0px' }}
+          />
+        )}
+      </svg>
+
+      {/* Real buttons over the tiles: 44 px or more on a 360 px screen, and readable by screen readers. */}
+      <div
+        className="absolute grid"
+        style={{ left: `${(20 / 740) * 100}%`, top: `${(20 / 762) * 100}%`, width: `${(700 / 740) * 100}%`, height: `${(700 / 762) * 100}%`, gridTemplateColumns: `repeat(${W}, 1fr)` }}
+        onClick={mode.kind === 'intro' ? onSkipIntro : undefined}
+      >
+        {Array.from({ length: TILES }, (_, t) => {
+          const isFree = lay.free.has(t);
+          const label = napkinSet.has(t) ? 'napkin' : isFree ? 'empty' : tileName(desk.grid[t]);
+          return (
+            <button
+              key={t}
+              type="button"
+              tabIndex={interactive && isFree ? 0 : -1}
+              aria-label={`Row ${row(t) + 1}, column ${col(t) + 1}: ${label}`}
+              disabled={!interactive}
+              className="h-full w-full cursor-pointer bg-transparent outline-none focus-visible:rounded-xl focus-visible:ring-4 focus-visible:ring-book-blue disabled:cursor-default"
+              onClick={interactive && onTile ? () => onTile(t) : undefined}
+              style={{ pointerEvents: mode.kind === 'intro' ? 'none' : undefined }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function tileName(ch: string | undefined): string {
+  if (ch === 'B') return 'books';
+  if (ch === '~') return 'coffee';
+  if (ch === '2') return 'second cup';
+  return ITEM_NAMES[ch ?? ''] ?? 'desk';
+}

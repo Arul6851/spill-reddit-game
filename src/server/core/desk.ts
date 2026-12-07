@@ -1,14 +1,26 @@
-import deskFile from '../desks.json';
-import type { Puzzle } from '../../shared/engine';
+import deskFile from '../desks.json' with { type: 'json' };
+import type { Puzzle } from '../../shared/engine.ts';
+import type { DeskKind, PublicDesk } from '../../shared/api.ts';
 
-/** Section 5 of the brief. Leave false until step M7 is finished. */
-const TRICKS_ENABLED = false;
+/** Section 5 of the brief. Two-cup and late-cup desks join the rotation when true. Leave false until M7 is done. */
+export const TRICKS_ENABLED = false;
 
 /** Day 1 is Tuesday 8 December 2026 (UTC). */
 const DAY_ONE_UTC = Date.UTC(2026, 11, 8);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type DeskKind = 'plain' | 'two-cups' | 'late-cup';
+const DAY_TITLES = [
+  'Deadline day',
+  'The 3 pm slump',
+  'Budget review',
+  'Inbox zero',
+  'Late for a call',
+  'Quiet Friday',
+  'Sunday reset',
+  'Monday stand-up',
+  'Quarter end',
+  'Out of office',
+];
 
 /** A desk as stored in desks.json, answer included. Server only. */
 export type Desk = Puzzle & {
@@ -21,18 +33,28 @@ export type Desk = Puzzle & {
   bestLayout: number[];
 };
 
-/** What a player may see before a scored attempt: the puzzle, never the answer. */
-export type PublicDesk = Puzzle & { id: string; kind: DeskKind };
-
 const allDesks = deskFile.desks as Desk[];
 const playable = TRICKS_ENABLED ? allDesks : allDesks.filter((d) => d.kind === 'plain');
 
-export function dayNumber(now: number = Date.now()): number {
-  return Math.max(1, Math.floor((now - DAY_ONE_UTC) / DAY_MS) + 1);
+/** Day number for a moment in time. `offset` shifts it, for testing only. */
+export function dayNumber(now: number = Date.now(), offset = 0): number {
+  return Math.max(1, Math.floor((now - DAY_ONE_UTC) / DAY_MS) + 1 + offset);
+}
+
+export function dayTitle(day: number): string {
+  return DAY_TITLES[(day - 1) % DAY_TITLES.length]!;
+}
+
+export function postTitle(day: number): string {
+  return `Spill, day ${day}: ${dayTitle(day)}`;
 }
 
 export function deskForDay(day: number): Desk {
   return playable[(day - 1) % playable.length]!;
+}
+
+export function deskById(id: string): Desk | undefined {
+  return allDesks.find((d) => d.id === id);
 }
 
 export function toPublicDesk(d: Desk): PublicDesk {

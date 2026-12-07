@@ -1,0 +1,179 @@
+// Hand-drawn desk pieces, flat colour, seen from above. One tile is 100 units.
+import type { CSSProperties, ReactNode } from 'react';
+
+export const C = {
+  cream: '#F3E9DC',
+  oak: '#D9B48A',
+  edge: '#B98E63',
+  ink: '#2B2118',
+  coffee: '#4A2C1A',
+  coffeeHi: '#7A4A2B',
+  napkin: '#FFFDF7',
+  saved: '#2F8F6B',
+  lost: '#C2452D',
+  books: ['#3D5A80', '#9C6644', '#6B8F71'],
+  paw: '#F2A65A',
+} as const;
+
+type At = { x: number; y: number };
+
+/** Rotates a piece around the centre of its tile. */
+function Spin({ x, y, deg, w = 100, children }: At & { deg: number; w?: number; children: ReactNode }) {
+  return <g transform={`translate(${x} ${y}) rotate(${deg} ${w / 2} 50)`}>{children}</g>;
+}
+
+export function Book({ x, y, seed }: At & { seed: number }) {
+  const color = C.books[seed % 3]!;
+  const deg = [-5, 3, -2, 6, 1, -4][seed % 6]!;
+  const second = seed % 2 === 0;
+  return (
+    <Spin x={x} y={y} deg={deg}>
+      {/* a thinner book underneath shows the stack */}
+      {second && <rect x="12" y="14" width="80" height="74" rx="9" fill={C.books[(seed + 1) % 3]} stroke={C.ink} strokeWidth="3.5" transform="rotate(-7 50 50)" />}
+      <rect x="9" y="17" width="82" height="74" rx="10" fill={C.edge} />
+      <rect x="9" y="9" width="82" height="74" rx="10" fill={color} stroke={C.ink} strokeWidth="4" />
+      <rect x="19" y="9" width="9" height="74" fill={C.ink} opacity="0.2" />
+      <rect x="72" y="16" width="12" height="60" rx="3" fill={C.napkin} />
+      <path d="M76 22v48M80 22v48" stroke={C.ink} strokeOpacity="0.18" strokeWidth="1.5" />
+      <rect x="36" y="30" width="26" height="9" rx="3" fill={C.napkin} opacity="0.85" />
+    </Spin>
+  );
+}
+
+/** The laptop covers two tiles side by side. */
+export function Laptop({ x, y }: At) {
+  const keys: ReactNode[] = [];
+  for (let r = 0; r < 3; r++) {
+    for (let k = 0; k < 11; k++) {
+      keys.push(<rect key={`${r}-${k}`} x={30 + k * 13} y={56 + r * 8} width="9.5" height="5" rx="1.5" fill={C.ink} opacity="0.72" />);
+    }
+  }
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect x="10" y="17" width="180" height="76" rx="12" fill={C.edge} />
+      <rect x="10" y="7" width="180" height="42" rx="11" fill={C.ink} />
+      <rect x="20" y="14" width="160" height="28" rx="5" fill={C.books[0]} />
+      <path d="M128 14l-30 28h-16l30-28z" fill={C.napkin} opacity="0.16" />
+      <rect x="10" y="45" width="180" height="42" rx="11" fill={C.napkin} stroke={C.ink} strokeWidth="4" />
+      {keys}
+      <rect x="78" y="80" width="44" height="4" rx="2" fill={C.ink} opacity="0.25" />
+    </g>
+  );
+}
+
+export function Phone({ x, y }: At) {
+  return (
+    <Spin x={x} y={y} deg={-9}>
+      <rect x="28" y="18" width="48" height="76" rx="11" fill={C.edge} />
+      <rect x="26" y="11" width="48" height="76" rx="11" fill={C.ink} />
+      <rect x="31" y="19" width="38" height="58" rx="5" fill={C.books[0]} />
+      <path d="M31 40l24-21h10L31 52z" fill={C.napkin} opacity="0.16" />
+      <circle cx="50" cy="82" r="2.6" fill={C.napkin} opacity="0.7" />
+    </Spin>
+  );
+}
+
+export function Notebook({ x, y }: At) {
+  const rings: ReactNode[] = [];
+  for (let i = 0; i < 6; i++) rings.push(<circle key={i} cx="20" cy={22 + i * 11.5} r="4.2" fill={C.napkin} stroke={C.ink} strokeWidth="2.5" />);
+  return (
+    <Spin x={x} y={y} deg={7}>
+      <rect x="18" y="16" width="68" height="78" rx="7" fill={C.edge} />
+      <rect x="18" y="9" width="68" height="78" rx="7" fill={C.books[2]} stroke={C.ink} strokeWidth="4" />
+      <rect x="38" y="26" width="38" height="15" rx="3" fill={C.napkin} />
+      <path d="M43 33.5h26" stroke={C.ink} strokeOpacity="0.35" strokeWidth="2.5" strokeLinecap="round" />
+      {rings}
+    </Spin>
+  );
+}
+
+export function Cookie({ x, y }: At) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <circle cx="51" cy="57" r="31" fill={C.edge} opacity="0.9" />
+      <path
+        d="M50 19a31 31 0 1 0 31 33 10 10 0 0 1-11-11 9 9 0 0 1-9-11 10 10 0 0 1-11-11z"
+        fill={C.paw}
+        stroke={C.ink}
+        strokeWidth="4"
+        strokeLinejoin="round"
+      />
+      <circle cx="38" cy="42" r="4.5" fill={C.coffee} />
+      <circle cx="56" cy="61" r="5" fill={C.coffee} />
+      <circle cx="35" cy="64" r="4" fill={C.coffee} />
+      <circle cx="61" cy="40" r="3.2" fill={C.coffee} />
+      <circle cx="47" cy="74" r="3" fill={C.coffee} />
+    </g>
+  );
+}
+
+/**
+ * A mug on its side, mouth pointing along `deg` (0 = right). Drawn in its own box
+ * centred on the tile so CSS can tip it over.
+ */
+export function Cup({ x, y, deg, label, className, style }: At & { deg: number; label?: string | undefined; className?: string | undefined; style?: CSSProperties | undefined }) {
+  return (
+    <g transform={`translate(${x + 50} ${y + 50}) rotate(${deg})`}>
+      <g className={className} style={style}>
+        <rect x="-34" y="-20" width="58" height="42" rx="9" fill={C.edge} transform="translate(0 6)" />
+        <path d="M-18 -21c-10 -16 -26 -10 -24 2" fill="none" stroke={C.ink} strokeWidth="6" strokeLinecap="round" />
+        <path d="M-18 -21c-10 -16 -26 -10 -24 2" fill="none" stroke={C.napkin} strokeWidth="2.5" strokeLinecap="round" />
+        <rect x="-34" y="-22" width="58" height="42" rx="9" fill={C.napkin} stroke={C.ink} strokeWidth="4" />
+        <rect x="-24" y="-22" width="10" height="42" fill={C.lost} opacity="0.85" />
+        <ellipse cx="25" cy="-1" rx="9" ry="20" fill={C.napkin} stroke={C.ink} strokeWidth="4" />
+        <ellipse cx="26" cy="-1" rx="5" ry="14" fill={C.coffee} />
+      </g>
+      {label && (
+        <g transform={`rotate(${-deg})`}>
+          <circle cx="-26" cy="-30" r="15" fill={C.ink} />
+          <text x="-26" y="-24.5" textAnchor="middle" fontSize="18" fill={C.napkin} className="display">
+            {label}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
+export function Napkin({ x, y, className }: At & { className?: string | undefined }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g className={className}>
+        <rect x="8" y="12" width="84" height="84" rx="9" fill={C.edge} opacity="0.6" />
+        <rect x="8" y="6" width="84" height="84" rx="9" fill={C.napkin} stroke={C.ink} strokeOpacity="0.28" strokeWidth="2.5" />
+        <path d="M14 12l72 72" stroke={C.ink} strokeOpacity="0.07" strokeWidth="3" />
+        <path d="M92 52v-37a9 9 0 0 0-9-9h-37z" fill={C.ink} opacity="0.045" />
+        <path d="M66 6l26 26" stroke={C.ink} strokeOpacity="0.12" strokeWidth="2" />
+      </g>
+    </g>
+  );
+}
+
+/** The cat's paw, reaching in along `deg` (0 = from the left edge towards the right). */
+export function Paw({ x, y, deg, className, style }: At & { deg: number; className?: string | undefined; style?: CSSProperties | undefined }) {
+  return (
+    <g transform={`translate(${x + 50} ${y + 50}) rotate(${deg})`}>
+      <g className={className} style={style}>
+        <path d="M-420 0H-44" stroke={C.ink} strokeWidth="62" strokeLinecap="round" />
+        <path d="M-420 0H-44" stroke={C.paw} strokeWidth="54" strokeLinecap="round" />
+        <path d="M-140 -14h40M-180 12h40M-230 -10h44" stroke={C.ink} strokeOpacity="0.18" strokeWidth="5" strokeLinecap="round" />
+        <ellipse cx="-34" cy="0" rx="15" ry="19" fill={C.napkin} stroke={C.ink} strokeOpacity="0.3" strokeWidth="2" />
+        <circle cx="-12" cy="-19" r="8" fill={C.napkin} />
+        <circle cx="-4" cy="-6" r="8" fill={C.napkin} />
+        <circle cx="-4" cy="8" r="8" fill={C.napkin} />
+        <circle cx="-12" cy="21" r="8" fill={C.napkin} />
+      </g>
+    </g>
+  );
+}
+
+export function Tick({ x, y, delay }: At & { delay: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g className="tick" style={{ ['--delay' as string]: `${delay}ms` }}>
+        <circle cx="0" cy="0" r="17" fill={C.saved} stroke={C.napkin} strokeWidth="4" />
+        <path d="M-7.5 0.5l5 5 9.5-10" fill="none" stroke={C.napkin} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </g>
+  );
+}

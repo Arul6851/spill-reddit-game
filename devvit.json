@@ -5,8 +5,8 @@
     "dir": "dist/client",
     "entrypoints": {
       "default": {
-        "inline": true,
-        "entry": "splash.html"
+        "entry": "splash.html",
+        "height": "tall"
       },
       "game": {
         "entry": "game.html"
@@ -17,29 +17,43 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
+  "permissions": {
+    "reddit": {
+      "asUser": ["SUBMIT_COMMENT"]
+    }
+  },
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "Spill",
+        "label": "Create today's Spill post",
+        "description": "Posts today's desk and pins the results comment. Safe to run twice.",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/post-create"
-      },
-      {
-        "label": "Example form",
-        "description": "Show a simple form",
-        "location": "subreddit",
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/create-today"
       }
     ]
   },
-  "forms": {
-    "exampleForm": "/internal/form/example-submit"
-  },
   "triggers": {
-    "onAppInstall": "/internal/triggers/on-app-install"
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onAppUpgrade": "/internal/triggers/on-app-upgrade"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily": {
+        "endpoint": "/internal/scheduler/daily",
+        "cron": "5 0 * * *"
+      }
+    }
+  },
+  "settings": {
+    "subreddit": {
+      "dayOffset": {
+        "type": "number",
+        "label": "Day offset (testing only, keep at 0)",
+        "helpText": "Shifts the day number so several days can be tested in one day.",
+        "defaultValue": 0
+      }
+    }
   },
   "scripts": {
     "dev": "vite build --watch",

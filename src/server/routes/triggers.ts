@@ -1,30 +1,31 @@
 import { Hono } from 'hono';
-import type { OnAppInstallRequest, TriggerResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import type { TriggerResponse } from '@devvit/web/shared';
+import { redis } from '@devvit/web/server';
+import { runDailyJob } from '../core/daily';
+import { dayOffset, redditApi } from '../core/platform';
 
 export const triggers = new Hono();
 
+/** Install and every upgrade make sure today's post exists, so a fresh install is playable at once. */
+async function ensureToday(): Promise<string> {
+  const out = await runDailyJob(redis, redditApi(), Date.now(), await dayOffset());
+  return `day ${out.day}: post ${out.postId ?? 'pending'}${out.created ? ' (created)' : ''}`;
+}
+
 triggers.post('/on-app-install', async (c) => {
   try {
-    const post = await createPost();
-    const input = await c.req.json<OnAppInstallRequest>();
-
-    return c.json<TriggerResponse>(
-      {
-        status: 'success',
-        message: `Post created in subreddit ${context.subredditName} with id ${post.id} (trigger: ${input.type})`,
-      },
-      200
-    );
+    return c.json<TriggerResponse>({ status: 'success', message: await ensureToday() }, 200);
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<TriggerResponse>(
-      {
-        status: 'error',
-        message: 'Failed to create post',
-      },
-      400
-    );
+    console.error('[spill] install trigger failed', error);
+    return c.json<TriggerResponse>({ status: 'error', message: "Failed to create today's post" }, 400);
+  }
+});
+
+triggers.post('/on-app-upgrade', async (c) => {
+  try {
+    return c.json<TriggerResponse>({ status: 'success', message: await ensureToday() }, 200);
+  } catch (error) {
+    console.error('[spill] upgrade trigger failed', error);
+    return c.json<TriggerResponse>({ status: 'error', message: "Failed to create today's post" }, 400);
   }
 });

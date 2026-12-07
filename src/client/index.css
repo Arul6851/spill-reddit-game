@@ -1,1 +1,313 @@
 @import 'tailwindcss';
+
+/* Fredoka by The Fredoka Project Authors, SIL Open Font License 1.1 (fonts/OFL.txt). Latin subset, weight 600. */
+@font-face {
+  font-family: 'Fredoka';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/fredoka-600-latin.woff2') format('woff2');
+}
+
+@theme {
+  --color-cream: #f3e9dc;
+  --color-oak: #d9b48a;
+  --color-oak-edge: #b98e63;
+  --color-ink: #2b2118;
+  --color-coffee: #4a2c1a;
+  --color-coffee-hi: #7a4a2b;
+  --color-napkin: #fffdf7;
+  --color-saved: #2f8f6b;
+  --color-lost: #c2452d;
+  --color-book-blue: #3d5a80;
+  --color-book-brown: #9c6644;
+  --color-book-green: #6b8f71;
+  --color-paw: #f2a65a;
+  --font-display: 'Fredoka', ui-rounded, 'SF Pro Rounded', system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+html,
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-weight: 400;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Only the game view locks scrolling. The feed card keeps the page's own behaviour. */
+html.game-lock,
+html.game-lock body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+
+/* The board is the biggest square that fits the space left over. */
+.board-area {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.board-fit {
+  width: min(100cqw, calc(100cqh * 740 / 762), 560px);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+/* Buttons: cut paper with a solid offset shadow, pressed down on tap. */
+.btn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 16px;
+  border: 2.5px solid var(--color-ink);
+  box-shadow: 0 4px 0 var(--color-ink);
+  transition:
+    transform 90ms ease,
+    box-shadow 90ms ease,
+    background-color 150ms ease;
+  user-select: none;
+  cursor: pointer;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--color-ink);
+}
+.btn:focus-visible {
+  outline: 3px solid var(--color-book-blue);
+  outline-offset: 3px;
+}
+.btn-primary {
+  background: var(--color-ink);
+  color: var(--color-napkin);
+  box-shadow: 0 4px 0 var(--color-coffee-hi);
+}
+.btn-primary:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--color-coffee-hi);
+}
+.btn-secondary {
+  background: var(--color-napkin);
+  color: var(--color-ink);
+}
+/* Result card buttons: two to a row, two lines at most. */
+.btn-card {
+  min-height: 46px;
+  padding: 4px 10px;
+  font-size: 14.5px;
+  line-height: 1.15;
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--color-ink);
+  border-color: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 44px;
+}
+.btn-quiet:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Napkin pips */
+.pips.pulse {
+  animation: pulse 420ms ease;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.18);
+  }
+  60% {
+    transform: scale(0.94);
+  }
+}
+
+/* Board pieces (SVG). transform-box makes transforms act on each piece's own box. */
+.piece {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.napkin-drop {
+  animation: napkin-drop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes napkin-drop {
+  from {
+    transform: translateY(-14px) scale(1.18) rotate(-6deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.blob {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blob-in var(--dur, 350ms) cubic-bezier(0.3, 0.7, 0.4, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes blob-in {
+  0% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, 0px)) scale(0.35);
+  }
+  1% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.shake {
+  animation: shake 420ms ease both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-5px) rotate(-3deg);
+  }
+  45% {
+    transform: translateX(5px) rotate(3deg);
+  }
+  70% {
+    transform: translateX(-3px) rotate(-1deg);
+  }
+}
+.tint {
+  animation: fade-in 250ms ease both;
+  animation-delay: var(--delay, 0ms);
+}
+.tick {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tick-in 300ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes tick-in {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Opening beat: the paw pushes the cup over, then the puddle spreads out. */
+.paw-push {
+  animation: paw-push 1500ms ease-in-out both;
+}
+@keyframes paw-push {
+  0% {
+    transform: translate(var(--px), var(--py));
+  }
+  38% {
+    transform: translate(calc(var(--px) * 0.08), calc(var(--py) * 0.08));
+  }
+  52% {
+    transform: none;
+  }
+  70% {
+    transform: translate(calc(var(--px) * 0.1), calc(var(--py) * 0.1));
+  }
+  100% {
+    transform: translate(var(--px), var(--py));
+  }
+}
+.cup-tip {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cup-tip 1500ms ease-in both;
+}
+@keyframes cup-tip {
+  0%,
+  36% {
+    transform: rotate(var(--from, -90deg)) scale(0.92);
+  }
+  56% {
+    transform: rotate(8deg);
+  }
+  66%,
+  100% {
+    transform: none;
+  }
+}
+.puddle-in {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: puddle-in 1500ms ease-out both;
+}
+@keyframes puddle-in {
+  0%,
+  52% {
+    transform: scale(0.1);
+  }
+  85%,
+  100% {
+    transform: none;
+  }
+}
+
+/* Result card */
+.sheet {
+  animation: sheet-up 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.board-wrap {
+  transition: width 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob,
+  .shake,
+  .tint,
+  .tick,
+  .napkin-drop,
+  .paw-push,
+  .cup-tip,
+  .puddle-in,
+  .sheet,
+  .pips.pulse {
+    animation: none !important;
+  }
+  .board-wrap {
+    transition: none;
+  }
+}

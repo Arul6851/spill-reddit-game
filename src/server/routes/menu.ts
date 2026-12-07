@@ -1,42 +1,24 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import { context, redis } from '@devvit/web/server';
+import { ensureDailyPost } from '../core/daily';
+import { dayNumber } from '../core/desk';
+import { dayOffset, redditApi } from '../core/platform';
 
 export const menu = new Hono();
 
-menu.post('/post-create', async (c) => {
+/** Moderator action: steps 2 to 4 of the daily job, by hand. Safe to run twice. */
+menu.post('/create-today', async (c) => {
   try {
-    const post = await createPost();
-
+    const day = dayNumber(Date.now(), await dayOffset());
+    const post = await ensureDailyPost(redis, redditApi(), day, Date.now());
+    if (!post) return c.json<UiResponse>({ showToast: "Today's post is being created. Try again in a minute." }, 200);
     return c.json<UiResponse>(
-      {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
-      },
+      { navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.postId.replace(/^t3_/, '')}` },
       200
     );
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
+    console.error('[spill] create-today failed', error);
+    return c.json<UiResponse>({ showToast: "Could not create today's post." }, 400);
   }
-});
-
-menu.post('/example-form', async (c) => {
-  return c.json<UiResponse>(
-    {
-      showForm: {
-        name: 'exampleForm',
-        form: {
-          title: 'Example form',
-          fields: [{ name: 'message', label: 'Message', type: 'string' }],
-        },
-      },
-    },
-    200
-  );
 });

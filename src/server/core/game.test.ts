@@ -1,0 +1,194 @@
+// Server logic against an in-memory store. Run with `npm run test:unit`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadInit, submitAttempt, keys } from './game.ts';
+import type { Store } from './game.ts';
+import { runDailyJob, signAfter } from './daily.ts';
+import type { RedditApi } from './daily.ts';
+import { deskForDay } from './desk.ts';
+
+function memoryStore(): Store & { data: Map<string, unknown> } {
+  const data = new Map<string, unknown>();
+  const hash = (k: string): Record<string, string> => {
+    if (!data.has(k)) data.set(k, {});
+    return data.get(k) as Record<string, string>;
+  };
+  return {
+    data,
+    async get(k) {
+      return data.get(k) as string | undefined;
+    },
+    async set(k, v) {
+      data.set(k, v);
+      return 'OK';
+    },
+    async hGet(k, f) {
+      return (data.get(k) as Record<string, string> | undefined)?.[f];
+    },
+    async hGetAll(k) {
+      return { ...((data.get(k) as Record<string, string> | undefined) ?? {}) };
+    },
+    async hSet(k, fv) {
+      Object.assign(hash(k), fv);
+      return Object.keys(fv).length;
+    },
+    async hSetNX(k, f, v) {
+      const h = hash(k);
+      if (f in h) return 0;
+      h[f] = v;
+      return 1;
+    },
+    async hIncrBy(k, f, n) {
+      const h = hash(k);
+      h[f] = String(Number(h[f] ?? 0) + n);
+      return Number(h[f]);
+    },
+  };
+}
+
+function fakeReddit() {
+  const posts: string[] = [];
+  const comments: { parent: string; text: string; pin: boolean }[] = [];
+  const api: RedditApi = {
+    async createPost(title) {
+      posts.push(title);
+      return `t3_p${posts.length}`;
+    },
+    async comment(parent, text, pin = false) {
+      comments.push({ parent, text, pin });
+      return `t1_c${comments.length}`;
+    },
+  };
+  return { api, posts, comments };
+}
+
+const DAY1 = Date.UTC(2026, 11, 8, 10); // 8 Dec 2026, day 1
+const HOUR = 3600 * 1000;
+const DAY = 24 * HOUR;
+const desk1 = deskForDay(1);
+
+void test('a scored attempt is written once and counted once', async () => {
+  const store = memoryStore();
+  const first = await submitAttempt(store, { postId: 't3_a', userId: 't2_u1', napkins: desk1.bestLayout, now: DAY1, offset: 0 });
+  assert.ok(!('error' in first));
+  assert.equal(first.outcome.score, first.outcome.maxScore);
+  const again = await submitAttempt(store, { postId: 't3_a', userId: 't2_u1', napkins: [], now: DAY1, offset: 0 });
+  assert.ok(!('error' in again));
+  assert.deepEqual(again.napkins, desk1.bestLayout, 'the second spill returns the first result unchanged');
+  assert.equal(again.today.players, 1);
+  assert.equal(again.record.plays, 1);
+});
+
+void test('two players appear in each other\'s counts, ranks and heat', async () => {
+  const store = memoryStore();
+  await submitAttempt(store, { postId: 't3_a', userId: 't2_u1', napkins: desk1.bestLayout, now: DAY1, offset: 0 });
+  const b = await submitAttempt(store, { postId: 't3_a', userId: 't2_u2', napkins: [], now: DAY1, offset: 0 });
+  assert.ok(!('error' in b));
+  assert.equal(b.today.players, 2);
+  assert.equal(b.today.rank, 2);
+  assert.equal(b.today.beatPercent, 0);
+  assert.equal(b.today.laptopPercent, 50);
+  const a = await loadInit(store, { postId: 't3_a', userId: 't2_u1', username: 'one', now: DAY1, offset: 0 });
+  assert.equal(a.result?.today.rank, 1);
+  assert.equal(a.result?.today.beatPercent, 100);
+  assert.equal(a.players, 2);
+  for (const t of desk1.bestLayout) assert.equal(a.result?.heat[t], 1);
+});
+
+void test('bad layouts are rejected and nothing is stored', async () => {
+  const store = memoryStore();
+  const firstBook = desk1.grid.indexOf('B');
+  for (const napkins of [[firstBook], [5, 5], [0, 1, 2, 3, 4], 'x', [-1]]) {
+    const out = await submitAttempt(store, { postId: 't3_a', userId: 't2_u1', napkins, now: DAY1, offset: 0 });
+    assert.ok('error' in out, `rejected ${JSON.stringify(napkins)}`);
+  }
+  assert.equal(store.data.get(keys.stats(desk1.id)), undefined);
+});
+
+void test('loading without an attempt never sends the answer', async () => {
+  const store = memoryStore();
+  const init = await loadInit(store, { postId: 't3_a', userId: 't2_u1', username: 'one', now: DAY1, offset: 0 });
+  assert.equal(init.result, null);
+  assert.equal(JSON.stringify(init).includes('bestLayout'), false);
+  assert.equal(init.firstVisit, true);
+  const anon = await loadInit(store, { postId: 't3_a', userId: undefined, username: null, now: DAY1, offset: 0 });
+  assert.equal(anon.loggedIn, false);
+  assert.equal(anon.result, null);
+});
+
+void test('the sign rule', () => {
+  assert.deepEqual(signAfter(12, 4, 2, 2).daysSince, 4);
+  assert.equal(signAfter(12, 4, 31, 18).daysSince, 5);
+  assert.equal(signAfter(12, 4, 31, 18).text, 'Day 12 is closed. 58% of 31 players saved the laptop. Days since the cat got the laptop: 5.');
+  assert.equal(signAfter(12, 4, 4, 2).daysSince, 5);
+  assert.equal(signAfter(12, 4, 27, 11).daysSince, 0);
+  assert.equal(signAfter(12, 4, 27, 11).text, 'Day 12 is closed. Only 41% of 27 players saved the laptop, so the cat got it. The count is back to 0.');
+});
+
+void test('the daily job is safe to run twice, closes yesterday and moves the sign', async () => {
+  const store = memoryStore();
+  const r = fakeReddit();
+  const d1 = await runDailyJob(store, r.api, DAY1, 0);
+  const d1again = await runDailyJob(store, r.api, DAY1 + HOUR, 0);
+  assert.equal(r.posts.length, 1);
+  assert.equal(r.posts[0], 'Spill, day 1: Deadline day');
+  assert.equal(d1.postId, d1again.postId);
+  assert.equal(r.comments.filter((c) => c.pin).length, 1);
+  assert.equal(r.comments[0]?.text, 'Results for day 1. Share yours below.');
+
+  // Three players on day 1, two save the laptop.
+  const postId = d1.postId!;
+  await submitAttempt(store, { postId, userId: 't2_a', napkins: desk1.bestLayout, now: DAY1, offset: 0 });
+  await submitAttempt(store, { postId, userId: 't2_b', napkins: desk1.bestLayout, now: DAY1, offset: 0 });
+  await submitAttempt(store, { postId, userId: 't2_c', napkins: [], now: DAY1, offset: 0 });
+
+  const d2 = await runDailyJob(store, r.api, DAY1 + DAY, 0);
+  await runDailyJob(store, r.api, DAY1 + DAY + HOUR, 0);
+  assert.equal(d2.day, 2);
+  assert.equal(r.posts.length, 2);
+  assert.equal(r.posts[1], 'Spill, day 2: The 3 pm slump');
+  const closing = r.comments.filter((c) => c.text.startsWith('Day 1 is closed'));
+  assert.equal(closing.length, 1);
+  assert.equal(closing[0]?.text, 'Day 1 is closed. 67% of 3 players saved the laptop. Days since the cat got the laptop: 1.');
+  assert.equal(closing[0]?.parent, 't1_c1');
+
+  // Yesterday's post keeps its own desk.
+  const old = await loadInit(store, { postId, userId: 't2_a', username: 'a', now: DAY1 + DAY, offset: 0 });
+  assert.equal(old.desk.id, desk1.id);
+  assert.equal(old.day, 1);
+  assert.equal(old.sign.daysSince, 1);
+  const fresh = await loadInit(store, { postId: d2.postId!, userId: 't2_a', username: 'a', now: DAY1 + DAY, offset: 0 });
+  assert.equal(fresh.desk.id, deskForDay(2).id);
+
+  // Day 2: nobody saves the laptop, so the cat gets it on day 3.
+  const desk2 = deskForDay(2);
+  for (const u of ['t2_a', 't2_b', 't2_c']) {
+    await submitAttempt(store, { postId: d2.postId!, userId: u, napkins: [], now: DAY1 + DAY, offset: 0 });
+  }
+  await runDailyJob(store, r.api, DAY1 + 2 * DAY, 0);
+  const office = await store.hGetAll(keys.office);
+  assert.equal(office.daysSince, '0');
+  assert.equal(office.lastClosedDay, '2');
+  assert.ok(desk2.id !== desk1.id);
+});
+
+void test('streaks count consecutive daily desks', async () => {
+  const store = memoryStore();
+  const r = fakeReddit();
+  let last = null;
+  for (let d = 0; d < 3; d++) {
+    const job = await runDailyJob(store, r.api, DAY1 + d * DAY, 0);
+    last = await submitAttempt(store, { postId: job.postId!, userId: 't2_s', napkins: [], now: DAY1 + d * DAY, offset: 0 });
+  }
+  assert.ok(last && !('error' in last));
+  assert.equal(last.record.streak, 3);
+  assert.equal(last.record.bestStreak, 3);
+  // Skip a day: the streak shows 0 until the next play, then restarts at 1.
+  const job5 = await runDailyJob(store, r.api, DAY1 + 4 * DAY, 0);
+  const later = await loadInit(store, { postId: job5.postId!, userId: 't2_s', username: 's', now: DAY1 + 4 * DAY, offset: 0 });
+  assert.equal(later.record?.streak, 0);
+  const played = await submitAttempt(store, { postId: job5.postId!, userId: 't2_s', napkins: [], now: DAY1 + 4 * DAY, offset: 0 });
+  assert.ok(!('error' in played));
+  assert.equal(played.record.streak, 1);
+  assert.equal(played.record.bestStreak, 3);
+});

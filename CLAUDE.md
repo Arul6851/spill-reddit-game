@@ -8,18 +8,19 @@ The full spec is imported here and is the source of truth: @SPILL_BRIEF.md
 
 Update this section whenever a gate passes. A new session starts from here.
 
-- Current step: M1 work is done (all section 4 tests pass). The M0 gate is still open: the app is not registered, so nothing has run inside Reddit yet.
-- Last gate passed: none
+- Current step: M2 (2D game on the client)
+- Last gate passed: M1 (all section 4 tests pass). M0: the playtest runs; the owner's phone check of the template post is pending.
 - Notes for the next session:
-  - The template (reddit/devvit-template-react at a080d86, devvit 0.15.4) is in place and its dependencies are installed. Type check, lint, tests and build all pass on Node 26.14.0.
-  - The app is not registered yet. `devvit.json` and `package.json` still say `<% name %>` on purpose: `npx devvit init` fills them in. Do not edit them by hand. Init needs the owner once in a browser (developers.reddit.com/new); the code it returns also logs the CLI in.
-  - `devvit-mcp` is connected, but its `devvit_search` tool fails on Node 26: its `better-sqlite3` has no build for Node 26 and there is no C++ compiler here. It would need Node 24 (the template's `.nvmrc`). Until then, docs come from https://developers.reddit.com/docs/llms.txt and the installed packages.
-  - M1 changed two template tsconfigs, both needed: `tools/tsconfig.shared.json` turns off `noUncheckedIndexedAccess` (engine.ts has 19 index-access errors under it; editing the engine was not allowed), adds Node types and `rewriteRelativeImportExtensions` (for the test's `./engine.ts` import). `tools/tsconfig.server.json` includes `*.json` so `desks.json` can be imported.
+  - App: `spilldesk`, owned by u/LibrarianLazy7588. Playtest subreddit: r/spilldesk_dev (created private: the owner must make it public before submitting). Playtest URL: https://www.reddit.com/r/spilldesk_dev/?playtest=spilldesk
+  - Repo: https://github.com/Arul6851/spill-reddit-game (private). Push after each commit.
+  - The template (reddit/devvit-template-react at a080d86, devvit 0.15.4) is in place. Type check, lint, tests and build all pass on Node 26.14.0.
+  - `devvit-mcp` runs on Node 22 through a local-scope override (`fnm exec --using=22 npx.cmd -y @devvit/mcp`, in the owner's `~/.claude.json`). Its `better-sqlite3` has Windows builds only up to Node 22. The project `.mcp.json` is unchanged. If search fails with a NODE_MODULE_VERSION error, the old Node 26 process is still running: reconnect it with `/mcp`.
+  - M1 changed two template tsconfigs, both needed: `tools/tsconfig.shared.json` turns off `noUncheckedIndexedAccess` (engine.ts has 19 index-access errors under it), adds Node types and `rewriteRelativeImportExtensions` (for the test's `./engine.ts` import). `tools/tsconfig.server.json` includes `*.json` so `desks.json` can be imported.
   - `tsc --build` skips files moved in with an old timestamp. If a moved file seems unchecked, touch it.
   - The template's `AGENTS.md` and `README.md` are stale (they name tRPC and scripts that do not exist). Trust `package.json` and the code.
   - Checked in the installed packages: `redis.set(key, value, { nx: true })` exists, so does `hSetNX`. There is no `zCount` or `zRevRank`. Redis and the Reddit API are enabled automatically when `devvit.json` has a `post` block, so no `permissions` entry is needed for them.
   - `devvit upload` installs on the subreddit only the first time. After every later upload run `npx devvit install <subreddit>`, or the subreddit keeps running the last playtest build and the old cron.
-  - Open questions for the owner are listed in the M0 report: Share authorship on an unpublished app, the feed card size budget, Journeys, and whether other accounts can open an unpublished app's posts.
+  - Still unknown: whether other accounts and logged-out visitors can open an unpublished app's posts. Check at M3 with a second account.
 
 ## Deadline
 
@@ -31,7 +32,7 @@ Update this section whenever a gate passes. A new session starts from here.
 
 1. Never publish the app. Upload privately only. Never run any script that publishes or launches it publicly. Its name is listed under Commands.
 2. No outside services: no external fetch, no AI or LLM calls at run time, no CDNs, no analytics.
-3. `src/shared/engine.ts` holds every game rule. Import it. Never re-implement it or change what it does. `engine.test.ts` must pass before every upload.
+3. `src/shared/engine.ts` holds every game rule. Import it; never re-implement a rule anywhere else. It may be changed when that makes the game better, but if a change alters any score, update `engine.test.ts` and regenerate `desks.json` in the same commit. `engine.test.ts` must pass before every upload.
 4. `desks.json` is server-only. Client code never imports it. Never send `bestLayout` to a player who has no scored attempt on that desk.
 5. The server trusts nothing from the client. Identity comes from the Devvit context. Validate with `isValidLayout`, then score with `simulate` on the server.
 6. One scored attempt per player per desk, written once.
@@ -41,8 +42,8 @@ Update this section whenever a gate passes. A new session starts from here.
 ## How to work
 
 - Build in the order of section 10 of the brief, one step at a time.
-- Work in small slices. After each slice, run the type check and the tests, then stop and tell me exactly what to check on my phone.
-- Do not start the next step until I say its gate passed.
+- Work in small slices. After each slice, run the type check and the tests, update the playtest, and tell me exactly what to check on my phone.
+- Claude drives the build (see Decisions): check each gate yourself as far as a desktop playtest allows, then carry on to the next step. I check on my phone when I can and report problems, which come before new work.
 - No new dependencies without asking. The only planned one is `three`, at step M5.
 - No refactors, extra abstractions or features outside the brief. Section 11 of the brief lists what not to build.
 - Use the UI copy in section 6 and the palette in section 9 exactly as written.
@@ -92,3 +93,18 @@ Spill's own files:
 ## Decisions
 
 Add one line here whenever we agree to change something the brief says.
+
+Agreed 8 Dec 2026, when the owner handed the build over ("do what is best to win the hackathon"):
+
+- Claude drives the steps and deploys the playtest itself. The owner checks the game on a phone when free.
+- `engine.ts` may change if that makes the game better (hard rule 3 says how).
+- Scores are shared as a reply under the pinned comment, written by the player after pressing the button, as the Devvit docs require (`runAs: 'USER'`, permission `SUBMIT_COMMENT`). On an unpublished app the reply appears as the app account for everyone but the owner; accept that.
+- Feed card budget: 100 KB gzipped, no three.js. It is 512 px tall and 288 to 880 px wide, not 360 px.
+- "Players today" rank and percent come from a 12-bucket score histogram in `stats:{deskId}`, because Redis here has no `zCount` or `zRevRank`.
+- One idempotent "make sure today's post exists" function serves the install trigger, the daily job and the menu action.
+- The pinned comment's id is stored in `post:{postId}`.
+- Cron time zone is not documented: log the time the job runs at M4 and check it is 00:05 UTC.
+- Day offset is a subreddit number setting, default 0. Check the installed value at M9.
+- No-scroll CSS applies to the game entry only, not the feed card.
+- First-visit hint: localStorage at M2, the player's server record from M3 on.
+- Devvit Journeys is dropped: it needs an extra package and app review, and drops events from unpublished apps.

@@ -8,9 +8,16 @@ The full spec is imported here and is the source of truth: @SPILL_BRIEF.md
 
 Update this section whenever a gate passes. A new session starts from here.
 
-- Current step: M0
+- Current step: M0, waiting for the owner to run `npx devvit init`, start the playtest and confirm a template post opens on a phone
 - Last gate passed: none
-- Notes for the next session: none
+- Notes for the next session:
+  - The template (reddit/devvit-template-react at a080d86, devvit 0.15.4) is in place and its dependencies are installed. Type check, lint, tests and build all pass on Node 26.14.0.
+  - The app is not registered yet. `devvit.json` and `package.json` still say `<% name %>` on purpose: `npx devvit init` fills them in. Do not edit them by hand.
+  - `devvit-mcp` is configured in `.mcp.json` but was "Pending approval" in the M0 session, so the docs were read from https://developers.reddit.com/docs/llms.txt and the installed packages instead.
+  - The template's `AGENTS.md` and `README.md` are stale (they name tRPC and scripts that do not exist). Trust `package.json` and the code.
+  - Checked in the installed packages: `redis.set(key, value, { nx: true })` exists, so does `hSetNX`. There is no `zCount` or `zRevRank`. Redis and the Reddit API are enabled automatically when `devvit.json` has a `post` block, so no `permissions` entry is needed for them.
+  - `devvit upload` installs on the subreddit only the first time. After every later upload run `npx devvit install <subreddit>`, or the subreddit keeps running the last playtest build and the old cron.
+  - Open questions for the owner are listed in the M0 report: Share authorship on an unpublished app, the feed card size budget, Journeys, and whether other accounts can open an unpublished app's posts.
 
 ## Deadline
 
@@ -47,20 +54,36 @@ End every slice with four short lines: what changed, how to test it on a phone, 
 
 ## Commands
 
-Fill these in from `package.json` during M0 and keep them current.
+Taken from `package.json`. Node 24 or newer is required (this machine has 26.14.0).
 
-- Playtest:
-- Type check:
-- Tests:
-- Upload (private):
-- Never run:
+- First time only: `npx devvit init` (registers the app name in the browser and logs the CLI in)
+- Playtest: `npm run dev` (runs `devvit playtest`: rebuilds and reinstalls on every save, streams logs)
+- Type check: `npm run test:types` (runs `tsc --build`)
+- Tests: `npm run test:unit` (Node's built-in test runner over `src/**/*.test.ts`)
+- Lint: `npm run lint`
+- Build: `npm run build` (runs `vite build` into `dist/`)
+- Upload (private): `npm run test:unit`, then `npm run deploy` (type check, lint, then `devvit upload`, which is private by default), then `npx devvit install <subreddit>` so the subreddit runs the uploaded version
+- Check what is installed: `npx devvit list installs <subreddit>`
+- Logs: `npx devvit logs <subreddit>`
+- Never run: `npm run launch` (it runs `devvit publish`). Never run `npx devvit publish` directly either.
 
 ## Project layout
 
-Fill this in from the template during M0. Planned additions:
+From the template:
+
+- `devvit.json`: app config. Entry points, menu items, forms and triggers are declared here and point at `/internal/...` routes. The scheduler and settings will be added here.
+- `src/client/`: web view code, built by Vite. `splash.html` and `splash.tsx` are the feed card (the `default` entry point, shown inline in the feed). `game.html` and `game.tsx` are the game view (the `game` entry point, opened with `requestExpandedMode`). `index.css` loads Tailwind.
+- `src/server/`: Hono server, bundled to `dist/server/index.cjs`. `index.ts` mounts `/api` (the only routes the client can call, in `routes/api.ts`) and `/internal` (called by Reddit only: `routes/menu.ts`, `routes/forms.ts`, `routes/triggers.ts`). `core/post.ts` creates posts. Server-only: nothing here is importable from the client.
+- `src/shared/`: code and types used by both sides.
+- `public/`: static files copied into the client build.
+- `tools/`: the tsconfig files for the four TypeScript projects (client, server, shared, vite).
+- `dist/`: build output, not committed.
+- Still in the repo root until M1: `engine.ts`, `desks.json`, `generate-desks.ts`.
+
+Planned additions:
 
 - `src/shared/engine.ts` and `src/shared/engine.test.ts`
-- `desks.json` on the server side only
+- `desks.json` on the server side only, under `src/server/`
 - `tools/generate-desks.ts`
 
 ## Decisions

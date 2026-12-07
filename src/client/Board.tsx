@@ -84,6 +84,24 @@ export function layoutOf(desk: PublicDesk): Layout {
   return { books, items, puddle, cup2, free, cup: cupFor(puddle), cup2At: c2 ? { tile: c2.tile, deg: c2.deg } : null };
 }
 
+/** Opening beat: each puddle tile's distance from the mug, and the neighbour it fills from. */
+function fromMug(tiles: number[], mug: number): Map<number, { dist: number; src: number }> {
+  const out = new Map<number, { dist: number; src: number }>([[mug, { dist: 0, src: mug }]]);
+  const set = new Set(tiles);
+  const queue = [mug];
+  while (queue.length) {
+    const t = queue.shift()!;
+    const c = col(t);
+    for (const n of [c > 0 ? t - 1 : -1, c < W - 1 ? t + 1 : -1, t - W, t + W]) {
+      if (n >= 0 && n < TILES && set.has(n) && !out.has(n)) {
+        out.set(n, { dist: out.get(t)!.dist + 1, src: t });
+        queue.push(n);
+      }
+    }
+  }
+  return out;
+}
+
 /** For each wet tile, the neighbour the coffee came from (or itself for a source). */
 function sourceOf(wetAt: number[], t: number): number {
   const s = wetAt[t]!;
@@ -93,6 +111,9 @@ function sourceOf(wetAt: number[], t: number): number {
   for (const m of n) if (m >= 0 && m < TILES && wetAt[m] === s - 1) return m;
   return t;
 }
+
+/** How far back the paw starts: off the screen, which sits close to the desk at the sides and far from it above and below. */
+const reach = (deg: number) => (deg === 0 || deg === 180 ? 320 : 600);
 
 export const ITEM_NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
 
@@ -107,6 +128,13 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
   const blobs: ReactNode[] = [];
   const shines: ReactNode[] = [];
   const wet = spill?.wetAt ?? null;
+  const introFill =
+    mode.kind === 'intro'
+      ? new Map([
+          ...(lay.cup ? fromMug(lay.puddle, lay.cup.tile) : []),
+          ...(lay.cup2At && twoCupsNow ? fromMug(lay.cup2, lay.cup2At.tile) : []),
+        ])
+      : null;
   for (let t = 0; t < TILES; t++) {
     let step: number;
     if (wet) step = wet[t]!;
@@ -117,8 +145,14 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
     const y = row(t) * 100;
     let cls: string | undefined;
     let style: CSSProperties | undefined;
-    if (mode.kind === 'intro' && step === 0) {
+    if (introFill && step === 0) {
+      const f = introFill.get(t) ?? { dist: 0, src: t };
       cls = 'puddle-in';
+      style = {
+        ['--delay' as string]: `${f.dist * 130}ms`,
+        ['--dx' as string]: `${(col(f.src) - col(t)) * 62}px`,
+        ['--dy' as string]: `${(row(f.src) - row(t)) * 62}px`,
+      };
     } else if (animate && step > 0) {
       const src = sourceOf(wet!, t);
       cls = 'blob';
@@ -184,9 +218,9 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
 
   return (
     <div className="relative w-full" style={{ aspectRatio: '740 / 762' }}>
-      <svg viewBox="-20 -20 740 762" className="absolute inset-0 h-full w-full" aria-hidden="true">
+      <svg viewBox="-20 -20 740 762" className="absolute inset-0 h-full w-full" style={{ overflow: 'visible' }} aria-hidden="true">
         <defs>
-          <filter id="goo" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+          <filter id="goo" filterUnits="userSpaceOnUse" x="-20" y="-20" width="740" height="762" colorInterpolationFilters="sRGB">
             <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur" />
             <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
           </filter>
@@ -275,7 +309,7 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
             y={row(cup.tile) * 100}
             deg={cup.deg}
             className="paw-push"
-            style={{ ['--px' as string]: '-260px', ['--py' as string]: '0px' }}
+            style={{ ['--px' as string]: `${-reach(cup.deg)}px`, ['--py' as string]: '0px' }}
           />
         )}
         {cup2 && !twoCupsNow && spill && animate && (
@@ -285,7 +319,7 @@ export function Board({ desk, napkins, mode, runKey, heat, interactive, onTile, 
             y={cup2.y}
             deg={cup2.deg}
             className="paw-poke"
-            style={{ ['--px' as string]: '-300px', ['--py' as string]: '0px', ['--delay' as string]: `${lateTipMs - 520}ms` }}
+            style={{ ['--px' as string]: `${-reach(cup2.deg)}px`, ['--py' as string]: '0px', ['--delay' as string]: `${Math.max(0, lateTipMs - 600)}ms` }}
           />
         )}
       </svg>

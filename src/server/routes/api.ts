@@ -38,7 +38,8 @@ api.post('/submit', async (c) => {
   try {
     const out = await submitAttempt(redis, { postId, userId, napkins: body.napkins, now: Date.now(), offset: await dayOffset() });
     if ('error' in out) return c.json<SubmitResponse>({ type: 'error', message: out.error }, 400);
-    if (out.record.streak >= 1) await setStreakFlair(out.record.streak);
+    // The result card waits for this response, so the flair gets 1.5 s at most.
+    if (out.record.streak >= 1) await Promise.race([setStreakFlair(out.record.streak), new Promise((r) => setTimeout(r, 1500))]);
     return c.json<SubmitResponse>({ type: 'result', result: out });
   } catch (error) {
     console.error(`[spill] submit failed for ${postId}`, error);

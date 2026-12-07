@@ -11,7 +11,7 @@ Update this section whenever a gate passes. A new session starts from here.
 - Current step: M8 checks and M9. M5 is built: the 3D desk is the default view, the 2D desk the fallback (see Decisions).
 - Gates checked on the desktop preview and in unit tests, phone checks pending: M2 (2D game), M3 (server, one scored attempt, counts, heat, record), M4 (posts own desks, daily job, triggers, menu action, sign rule), M7 (desks 3 and 5). Player-made desks (the stretch goal) are built. M1 passed. M0: the playtest runs; the owner's phone check is pending.
 - Live: the day 1 post is t3_1yfd2u3 on r/spilldesk_dev, made by the install/upgrade trigger. Every playtest upload re-runs the trigger and finds it (logged as `[spill] trigger at ...`).
-- Installed: v0.0.2, a private upload of commit 04867b3 (8 Dec, 03:10 IST), as a release candidate. The playtest is stopped. Watch logs with `npx devvit logs spilldesk_dev`. Starting `npm run dev` again puts a playtest build back on the subreddit; after any later change, upload and install again.
+- Installed: v0.0.3, a private upload of commit 518fe1e (8 Dec, 03:37 IST), as a release candidate. The playtest is stopped. Watch logs with `npx devvit logs spilldesk_dev`. Starting `npm run dev` again puts a playtest build back on the subreddit; after any later change, upload and install again.
 - Stopping `npm run dev` from a background task leaves `devvit.js playtest` and `vite build --watch` running (they hold port 5678 and keep reinstalling playtest builds). End them by process id.
 - Notes for the next session:
   - App: `spilldesk`, owned by u/LibrarianLazy7588. Playtest subreddit: r/spilldesk_dev (created private: the owner must make it public before submitting). Playtest URL: https://www.reddit.com/r/spilldesk_dev/?playtest=spilldesk
@@ -24,7 +24,8 @@ Update this section whenever a gate passes. A new session starts from here.
   - Checked in the installed packages: `redis.set(key, value, { nx: true })` exists, so does `hSetNX`. There is no `zCount` or `zRevRank`. Redis and the Reddit API are enabled automatically when `devvit.json` has a `post` block, so no `permissions` entry is needed for them.
   - `devvit upload` installs on the subreddit only the first time. After every later upload run `npx devvit install <subreddit>`, or the subreddit keeps running the last playtest build and the old cron.
   - Still unknown: whether other accounts and logged-out visitors can open an unpublished app's posts. Check at M3 with a second account.
-  - Not yet seen on Reddit: the hourly cron firing (look for `[spill] daily job ran at` at :05 past each hour), the share reply, and the closing reply. Unit tests cover their logic. The first new daily post is due at 00:05 UTC on 9 Dec (05:35 IST): until then it is still day 1, so runs only find the day 1 post.
+  - Seen on Reddit: the hourly job fires at :05 UTC (`[spill] daily job ran at 2026-12-07T22:06:04Z: day 1, post t3_1yfd2u3, created false`), so the scheduler keeps UTC. The first new daily post is due at 00:05 UTC on 9 Dec (05:35 IST): until then it is still day 1, so runs only find the day 1 post.
+  - Not yet seen on Reddit: the share reply, the closing reply and the streak flair. Unit tests cover the reply logic.
   - Desktop preview: `npm run build`, then `node tools/preview/server.mjs . 5199` (real server core, in-memory Redis, seeded players), then `node tools/preview/shoot.mjs <outDir> tools/preview/example-steps.json` for 360 x 740 screenshots in headless Chrome. Pages take `?user=t2_x` (or `anon`) and `?post=t3_x`.
 
 ## Deadline

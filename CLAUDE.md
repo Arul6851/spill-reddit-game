@@ -8,7 +8,7 @@ The full spec is imported here and is the source of truth: @SPILL_BRIEF.md
 
 Update this section whenever a gate passes. A new session starts from here.
 
-- Current step: M6 polish and the M5 decision (3D or more 2D polish), then M8 checks and M9.
+- Current step: M8 checks and M9. M5 is built: the 3D desk is the default view, the 2D desk the fallback (see Decisions).
 - Gates checked on the desktop preview and in unit tests, phone checks pending: M2 (2D game), M3 (server, one scored attempt, counts, heat, record), M4 (posts own desks, daily job, triggers, menu action, sign rule), M7 (desks 3 and 5). Player-made desks (the stretch goal) are built. M1 passed. M0: the playtest runs; the owner's phone check is pending.
 - Live: the day 1 post is t3_1yfd2u3 on r/spilldesk_dev, made by the install/upgrade trigger. Every playtest upload re-runs the trigger and finds it (logged as `[spill] trigger at ...`).
 - Notes for the next session:
@@ -93,6 +93,7 @@ Spill's own files:
 - `tools/generate-desks.ts`: makes more desks. Run from the repo root; it overwrites `src/server/desks.json`.
 - `src/server/core/game.ts`: load, submit, records, player desks. `daily.ts`: the daily job and the sign. `platform.ts`: the Devvit settings and Reddit calls. Routes in `src/server/routes/`.
 - `src/client/Board.tsx` (the desk in SVG), `art.tsx` (hand-drawn pieces), `copy.ts` (section 6 copy), `Editor.tsx` (player desks), `Sign.tsx`.
+- `src/client/Board3D.tsx`: the 3D desk in plain three.js, same props as `Board`. `game.tsx` imports it lazily; `?view=2d` on the game URL forces the 2D desk (for the preview only).
 - `tools/preview/`: the desktop preview harness (not part of the app).
 - `docs/`: the owner's brainstorming exports and hackathon checklist. Not part of the app, not committed.
 
@@ -120,4 +121,5 @@ Agreed 8 Dec 2026 overnight, under "aim for the main prize":
 - `TRICKS_ENABLED` is on (M7 done). Days 1 and 2 keep the desks they had with it off.
 - Player-made desks are built ahead of M5, because community-made content is what past winners had. The acceptance rule is `checkPlayerDesk` in `engine.ts`: one puddle of 1 to 3 touching tiles, one laptop (two tiles side by side), phone, notebook and cookie, at most 14 books, 6 steps and 4 napkins, everything gets wet with no napkins, and the best layout saves at least 8. The server checks again, allows one per player per day (`made:{userId}`), keeps the desk in `cdesk:{id}`, posts it as the app account titled `Spill: u/name's desk`, and pins its own results comment. Plays on player desks count in the record but never in the streak or the sign.
 - The result view hides the steps line and pips; "Make a desk" sits in its header for logged-in players with a scored attempt.
+- M5 decision (8 Dec, 03:30 IST): 3D is the default. Screenshots of every state (intro, napkins, spill, push-in, result, heatmap, perfect save, both cat tricks, all 36 desks) look clearly better than 2D. The game waits up to 1.5 s for the 3D chunk (148 KB gzipped, game view only) alongside the desk data, else it uses 2D. No WebGL, a lost context, or a median frame over 50 ms also switch to 2D without a word. The editor stays 2D. Tiles in 3D are about 46 by 40 px at 360 px wide (camera 60 degrees above the desk), a little under 44 px tall; the whole tile is the tap target. To go back to 2D everywhere, make `webgl()` in `game.tsx` return false.
 - Every desk had its puddle on the top edge and the laptop near the bottom. The generator now turns or mirrors desk N by the (N-1) mod 8 symmetry of the square, so the coffee comes from the top, bottom, right and left in turn. Counts, best scores and best layouts are unchanged (checked by solving every desk again). Day 1 is untouched. The laptop can now lie across two tiles one above the other; the 2D art draws it turned.

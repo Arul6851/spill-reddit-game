@@ -19,6 +19,8 @@ const proc = spawn(chrome, [
   '--no-default-browser-check',
   '--disable-extensions',
   '--hide-scrollbars',
+  '--enable-unsafe-swiftshader',
+  '--ignore-gpu-blocklist',
   'about:blank',
 ]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

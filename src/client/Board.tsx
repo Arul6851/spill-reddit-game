@@ -11,7 +11,7 @@ export type BoardMode =
   | { kind: 'play' }
   | { kind: 'spill'; wetAt: number[]; animate: boolean; lost: string[]; saved: string[] };
 
-type Props = {
+export type BoardProps = {
   desk: PublicDesk;
   napkins: number[];
   mode: BoardMode;
@@ -27,7 +27,7 @@ type Props = {
   onSkipIntro?: () => void;
 };
 
-type Layout = {
+export type Layout = {
   books: number[];
   items: { ch: string; tiles: number[] }[];
   puddle: number[];
@@ -89,7 +89,7 @@ export function layoutOf(desk: PublicDesk): Layout {
 }
 
 /** Opening beat: each puddle tile's distance from the mug, and the neighbour it fills from. */
-function fromMug(tiles: number[], mug: number): Map<number, { dist: number; src: number }> {
+export function fromMug(tiles: number[], mug: number): Map<number, { dist: number; src: number }> {
   const out = new Map<number, { dist: number; src: number }>([[mug, { dist: 0, src: mug }]]);
   const set = new Set(tiles);
   const queue = [mug];
@@ -107,7 +107,7 @@ function fromMug(tiles: number[], mug: number): Map<number, { dist: number; src:
 }
 
 /** For each wet tile, the neighbour the coffee came from (or itself for a source). */
-function sourceOf(wetAt: number[], t: number): number {
+export function sourceOf(wetAt: number[], t: number): number {
   const s = wetAt[t]!;
   if (s <= 0) return t;
   const c = col(t);
@@ -121,7 +121,7 @@ const reach = (deg: number) => (deg === 0 || deg === 180 ? 320 : 600);
 
 export const ITEM_NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
 
-export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro }: Props) {
+export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro }: BoardProps) {
   const lay = useMemo(() => layoutOf(desk), [desk]);
   const napkinSet = new Set(napkins);
   const spill = mode.kind === 'spill' ? mode : null;

@@ -17,6 +17,33 @@ document.documentElement.classList.add('game-lock');
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
+// The 3D desk loads alongside the desk data. Without WebGL, or if it is slow to arrive, the 2D desk is used.
+type Board3DType = typeof import('./Board3D').Board3D;
+let Board3D: Board3DType | null = null;
+function webgl(): boolean {
+  const force = new URLSearchParams(window.location.search).get('view');
+  if (force === '2d') return false;
+  try {
+    const c = document.createElement('canvas');
+    return Boolean(c.getContext('webgl2') ?? c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+const board3d: Promise<boolean> = webgl()
+  ? import('./Board3D').then(
+      (m) => {
+        Board3D = m.Board3D;
+        return true;
+      },
+      (err: unknown) => {
+        console.error(err);
+        return false;
+      }
+    )
+  : Promise.resolve(false);
+const within = (ms: number) => new Promise<boolean>((r) => setTimeout(() => r(false), ms));
+
 type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit';
 type View = 'card' | 'heat' | 'perfect';
 
@@ -55,6 +82,7 @@ export const App = () => {
   const [view, setView] = useState<View>('card');
   const [pulse, setPulse] = useState(0);
   const [sharing, setSharing] = useState(false);
+  const [use3D, setUse3D] = useState(false);
   const busy = useRef(false);
   const timers = useRef<number[]>([]);
 
@@ -69,10 +97,17 @@ export const App = () => {
   }, []);
 
   const load = useCallback(() => {
-    getInit().then(applyInit, (err: unknown) => {
-      console.error(err);
-      setPhase('error');
-    });
+    getInit().then(
+      async (data) => {
+        const ready = await Promise.race([board3d, within(1500)]);
+        setUse3D(ready && Board3D !== null);
+        applyInit(data);
+      },
+      (err: unknown) => {
+        console.error(err);
+        setPhase('error');
+      }
+    );
   }, [applyInit]);
 
   useEffect(load, [load]);
@@ -290,9 +325,9 @@ export const App = () => {
         )}
       </header>
 
-      <main className="board-area min-h-0 flex-1 px-3 py-1">
-        <div className="board-fit">
-          <Board
+      {use3D && Board3D ? (
+        <main className="board-area min-h-0 flex-1 py-1">
+          <Board3D
             desk={desk}
             napkins={boardNapkins}
             mode={mode}
@@ -303,9 +338,27 @@ export const App = () => {
             interactive={canPlace}
             onTile={onTile}
             onSkipIntro={() => setPhase('place')}
+            onFail={() => setUse3D(false)}
           />
-        </div>
-      </main>
+        </main>
+      ) : (
+        <main className="board-area min-h-0 flex-1 px-3 py-1">
+          <div className="board-fit">
+            <Board
+              desk={desk}
+              napkins={boardNapkins}
+              mode={mode}
+              runKey={runKey}
+              heat={view === 'heat' ? (result?.heat ?? null) : null}
+              heatPlayers={result?.today.players}
+              heatMine={result?.napkins}
+              interactive={canPlace}
+              onTile={onTile}
+              onSkipIntro={() => setPhase('place')}
+            />
+          </div>
+        </main>
+      )}
 
       {phase === 'result' && shown && view === 'card' ? (
         isPractice || !result ? (

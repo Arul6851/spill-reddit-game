@@ -63,6 +63,8 @@ export type InitResponse = {
   /** Username of the player who made a community desk. */
   author: string | null;
   day: number;
+  /** The day number now. A daily post with a smaller `day` is an old one. */
+  today: number;
   /** For example "Deadline day". */
   dayTitle: string;
   desk: PublicDesk;

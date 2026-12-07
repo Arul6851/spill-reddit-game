@@ -92,7 +92,7 @@ export const Splash = () => {
         </button>
         <p className="mt-2 min-h-[20px] text-center text-[14.5px] opacity-85">
           {r
-            ? `You saved ${r.outcome.score} of ${r.outcome.maxScore}${data?.kind === 'community' ? '' : ` today. Next desk in ${untilNext()}.`}`
+            ? `You saved ${r.outcome.score} of ${r.outcome.maxScore}${data?.kind === 'daily' && data.day >= data.today ? ` today. Next desk in ${untilNext()}.` : ''}`
             : data && data.players > 0
               ? `${data.players} ${data.players === 1 ? 'player has' : 'players have'} tried this desk. ${data.laptopPercent}% saved the laptop.`
               : ''}

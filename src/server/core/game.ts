@@ -188,6 +188,7 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
     kind: post.kind,
     author: post.kind === 'community' ? (post.author ?? null) : null,
     day: post.day,
+    today,
     dayTitle: dayTitle(post.day),
     desk: toPublicDesk(desk),
     players: general.players,

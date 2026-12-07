@@ -271,7 +271,7 @@ export const App = () => {
       const data = (await res.json()) as ShareResponse;
       if (data.type === 'shared') {
         setResult((r) => (r ? { ...r, shared: true } : r));
-        toast("Shared under today's results.");
+        toast('Shared under the results comment.');
       } else toast(data.message);
     } catch {
       toast('Could not post your result. Try again.');
@@ -377,7 +377,7 @@ export const App = () => {
         ) : (
           <ResultCard
             result={result}
-            community={init.kind === 'community'}
+            isToday={init.kind === 'daily' && init.day >= init.today}
             napkinsPerDesk={desk.napkins}
             sharing={sharing}
             onHeat={() => setView('heat')}
@@ -460,7 +460,8 @@ function Score({ score, max }: { score: number; max: number }) {
 
 function ResultCard(props: {
   result: ResultPayload;
-  community: boolean;
+  /** Today's daily desk, as opposed to a player's desk or an old one. */
+  isToday: boolean;
   napkinsPerDesk: number;
   sharing: boolean;
   onHeat: () => void;
@@ -477,11 +478,11 @@ function ResultCard(props: {
         <Score score={o.score} max={o.maxScore} />
         <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk)}</p>
       </div>
-      <p className="mt-1.5 text-[14.5px] leading-snug">{playersLine(r.today, props.community)}</p>
+      <p className="mt-1.5 text-[14.5px] leading-snug">{playersLine(r.today, props.isToday)}</p>
       <div className="mt-2.5">
         <Sign
           days={r.sign.daysSince}
-          note={props.community ? `So far, ${r.today.laptopPercent}% of players have saved the laptop on this desk.` : `So far, ${r.today.laptopPercent}% of players have saved the laptop today.`}
+          note={props.isToday ? `So far, ${r.today.laptopPercent}% of players have saved the laptop today.` : `So far, ${r.today.laptopPercent}% of players have saved the laptop on this desk.`}
           compact
         />
       </div>

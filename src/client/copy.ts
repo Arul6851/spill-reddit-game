@@ -39,8 +39,9 @@ export function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]!);
 }
 
-export function playersLine(t: TodayStats, community = false): string {
-  const when = community ? '' : ' today';
+/** `today` is false on a player's desk or an old daily desk, where "today" would be wrong. */
+export function playersLine(t: TodayStats, today: boolean): string {
+  const when = today ? ' today' : '';
   if (t.players <= 1) return 'First to play this desk';
   if (t.players < 10) return `${ordinal(t.rank)} of ${t.players} players${when}`;
   return `Better than ${t.beatPercent}% of ${fmt(t.players)} players${when}`;

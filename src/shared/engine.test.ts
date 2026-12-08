@@ -64,6 +64,16 @@ void test('checkPlayerDesk accepts a fair desk and explains a bad one', () => {
   const walled = puzzle.grid.split('');
   for (const t of [13, 19, 27]) walled[t] = 'B';
   assert.match(reason(walled.join('')), /never gets to the cookie/);
+  // The cookie next to the cup is wet on the first step whatever the napkins do, so the desk can never be spotless.
+  const close = puzzle.grid.split('');
+  close[20] = '.';
+  close[2] = 'C';
+  const unwinnable = checkPlayerDesk(close.join(''));
+  assert.equal(unwinnable.ok, false);
+  if (!unwinnable.ok) {
+    assert.equal(unwinnable.stage, 'best');
+    assert.ok((unwinnable.best ?? 11) < 11);
+  }
 });
 
 void test('a longer desk plays by the same rules', () => {

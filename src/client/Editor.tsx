@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { navigateTo } from '@devvit/web/client';
-import { checkPlayerDesk, MAX_SCORE, PLAYER_DESK, simulate, TILES, W } from '../shared/engine';
+import { checkPlayerDesk, PLAYER_DESK, simulate, TILES, W } from '../shared/engine';
 import type { DeskCheck, DeskStage } from '../shared/engine';
 import { SAMPLE_DESKS } from '../shared/samples';
 import type { MakeDeskResponse, PublicDesk } from '../shared/api';
@@ -40,7 +40,7 @@ const RULES: { stage: DeskStage; label: string }[] = [
   { stage: 'cup', label: 'The cup' },
   { stage: 'items', label: 'All four things' },
   { stage: 'reach', label: 'Coffee reaches all' },
-  { stage: 'best', label: 'A save of 8 or more' },
+  { stage: 'best', label: 'A spotless save' },
 ];
 type RuleState = 'pass' | 'fail' | 'todo';
 
@@ -220,8 +220,7 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
   else if (current.ok) {
     const s = current.solution;
     verdict =
-      `Ready. The best napkins save ${s.best} of ${MAX_SCORE}, and ` +
-      (s.bestCount === 1 ? `only one of ${fmt(s.total)} layouts does it.` : `${fmt(s.bestCount)} of ${fmt(s.total)} layouts do it.`);
+      `Ready. ` + (s.bestCount === 1 ? `Only one of ${fmt(s.total)} layouts saves everything.` : `${fmt(s.bestCount)} of ${fmt(s.total)} layouts save everything.`);
   } else verdict = current.reason;
 
   return (

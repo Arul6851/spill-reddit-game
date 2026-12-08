@@ -221,7 +221,8 @@ export function atLeastCount(hist: number[], score: number): number {
 // Player-made desks
 
 /** What the desk editor may place, and the bar a desk must clear before it is posted. */
-export const PLAYER_DESK = { steps: 6, napkins: 4, minBest: 8, maxPuddle: 3, maxBooks: 14 } as const;
+// minBest is the whole 11: a player desk must have a spotless save, or its six-spill hunt could never be won.
+export const PLAYER_DESK = { steps: 6, napkins: 4, minBest: 11, maxPuddle: 3, maxBooks: 14 } as const;
 
 const ITEM_WORDS: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
 
@@ -281,7 +282,7 @@ export function checkPlayerDesk(grid: unknown): DeskCheck {
   }
   const solution = solve(puzzle);
   if (solution.best < PLAYER_DESK.minBest) {
-    return { ok: false, reason: `The best four napkins save ${solution.best} of ${MAX_SCORE}. Make ${PLAYER_DESK.minBest} or more possible.`, best: solution.best, stage: 'best' };
+    return { ok: false, reason: `The best four napkins save ${solution.best} of ${MAX_SCORE}, so it can never be spotless. Move things further from the cup, or add books.`, best: solution.best, stage: 'best' };
   }
   return { ok: true, puzzle, solution };
 }

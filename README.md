@@ -70,7 +70,7 @@ The game has music and sound effects: the cat, the cup, each step of the spill, 
 
 ## Make a desk
 
-After you play, you can make a desk of your own: place the cup, the books and the four things. It is a 7 by 7 desk with four napkins. Before you can post it, Spill tries every way to place them. The coffee has to reach everything when no napkins are down, and the best four napkins have to save at least 8 of 11. One desk per player per day. It goes up as its own post, `Spill: u/you's desk`, and plays like the daily desk.
+After you play, you can make a desk of your own: place the cup, the books and the four things. It is a 7 by 7 desk with four napkins. Before you can post it, Spill tries every way to place them. The coffee has to reach everything when no napkins are down, and some way of placing the four napkins has to save everything, so every desk can be left spotless. One desk per player per day. It goes up as its own post, `Spill: u/you's desk`, and plays like the daily desk.
 
 ## For moderators
 

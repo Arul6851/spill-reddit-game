@@ -644,7 +644,7 @@ export const App = () => {
             first={level === 0}
             isToday={isToday}
             dayTotal={dayLine(results)}
-            career={record ? { total: record.points, gained: gain?.level === level ? gain.gained : 0 } : null}
+            career={record ? { total: record.points, gained: gain?.level === level ? gain.gained : 0, streak: record.streak } : null}
             onCareer={() => openPage('career')}
             next={next}
             onHome={goHome}
@@ -891,7 +891,7 @@ function ResultCard(props: {
   /** The day's score over every desk played, once there is more than one. */
   dayTotal: string | null;
   /** The player's career points, and those the spill that finished this desk earned. */
-  career: { total: number; gained: number } | null;
+  career: { total: number; gained: number; streak: number } | null;
   onCareer: () => void;
   /** The next desk of the day, while the player has not scored it. */
   next: Next;
@@ -934,7 +934,7 @@ function ResultCard(props: {
       )}
       {props.career && (
         <div className="mt-2.5">
-          <CareerStrip total={props.career.total} gained={props.career.gained} onOpen={props.onCareer} />
+          <CareerStrip total={props.career.total} gained={props.career.gained} streak={props.career.streak} onOpen={props.onCareer} />
         </div>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2">

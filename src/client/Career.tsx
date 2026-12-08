@@ -16,10 +16,11 @@ function fill(c: CareerInfo, total: number): number {
 }
 
 /**
- * The player's title, a bar towards the next one, and under it what the last spill earned and what is left.
+ * The player's title and streak, a bar towards the next title, and under it what the last spill earned and what is left.
  * The bar keeps what was there before that spill, faded, and the new points grow in after it.
+ * The streak is the days in a row with a first spill on the daily desk; it is left out at 0.
  */
-export function CareerStrip({ total, gained, onOpen }: { total: number; gained: number; onOpen: () => void }) {
+export function CareerStrip({ total, gained, streak, onOpen }: { total: number; gained: number; streak: number; onOpen: () => void }) {
   const now = careerOf(total);
   const before = careerOf(total - gained);
   const promoted = gained > 0 && now.rung > before.rung;
@@ -37,9 +38,12 @@ export function CareerStrip({ total, gained, onOpen }: { total: number; gained: 
       type="button"
       className="career-strip"
       onClick={onOpen}
-      aria-label={`${promoted ? 'Promoted to' : 'Your title:'} ${now.title}, ${points(total)}${gained > 0 ? `, ${gained} today` : ''}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}. Open your career.`}
+      aria-label={`${promoted ? 'Promoted to' : 'Your title:'} ${now.title}, ${points(total)}${gained > 0 ? `, ${gained} today` : ''}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}${streak > 0 ? `, ${streak}-day streak` : ''}. Open your career.`}
     >
-      <span className="display block truncate text-[15.5px] leading-tight">{now.title}</span>
+      <span className="flex items-baseline gap-3">
+        <span className="display min-w-0 flex-1 truncate text-[15.5px] leading-tight">{now.title}</span>
+        {streak > 0 && <span className="display shrink-0 text-[14px] leading-tight">{streak}-day streak</span>}
+      </span>
       <span className="career-bar" aria-hidden="true">
         <span className="career-gain" style={{ width: `${shown * 100}%` }} />
         {gained > 0 && from > 0 && <span className="career-before" style={{ width: `${from * 100}%` }} />}

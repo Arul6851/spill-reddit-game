@@ -202,3 +202,7 @@ Agreed 8 Dec 2026, about 21:30 IST, from the owner's phone test of v0.0.16 ("the
 - Reopening a desk with spills left puts down the last spill's napkins, as "Spill again" does.
 - Fix: coming back to the result card from practice, the heatmap or the perfect save no longer puts back the career record from when that result arrived.
 - If a large text setting makes the home screen too tall, it scrolls instead of hiding the button.
+
+Agreed 8 Dec 2026, about 22:10 IST, after checking the official Devpost pages (they list streaks and a place to comment among suggested end-screen options):
+
+- The career strip on every finished card shows the player's streak on the right of the title, for example `2-day streak`, and leaves it out at 0. The server already sends 0 once a day is missed.

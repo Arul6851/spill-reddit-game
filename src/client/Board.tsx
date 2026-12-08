@@ -266,8 +266,8 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
           {shines}
         </g>
 
-        {lay.books.map((t, i) => (
-          <Book key={`bk${t}`} x={col(t) * 100} y={row(t) * 100} seed={t + i} />
+        {lay.books.map((t) => (
+          <Book key={`bk${t}`} x={col(t) * 100} y={row(t) * 100} seed={t} />
         ))}
         {itemNodes}
 

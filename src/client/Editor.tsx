@@ -50,7 +50,13 @@ function place(grid: string, t: number, tool: Tool): string {
       g[t] = tool;
     }
   } else if (tool === 'L') {
-    const left = t % W === W - 1 ? t - 1 : t;
+    // Tapping the laptop again leaves it where it is.
+    if (g[t] === 'L') return grid;
+    // It lies across the tapped tile and the one to its right, or the one to its left at the
+    // right edge, or when the right one holds something and the left one is free.
+    const c = t % W;
+    const room = (i: number) => g[i] === '.' || g[i] === 'L';
+    const left = c === W - 1 || (c > 0 && !room(t + 1) && room(t - 1)) ? t - 1 : t;
     for (let j = 0; j < TILES; j++) if (g[j] === 'L') g[j] = '.';
     lift(left);
     lift(left + 1);
@@ -163,7 +169,8 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
             </button>
           ))}
         </div>
-        <p className="mt-1.5 min-h-[36px] text-[13px] leading-snug opacity-75">{postedUrl ? '' : hint}</p>
+        {/* Fixed heights here and under the desk, so the desk never moves while you tap it. */}
+        <p className="mt-1.5 h-[36px] overflow-hidden text-[13px] leading-snug opacity-75">{postedUrl ? '' : hint}</p>
       </header>
 
       <main className="board-area min-h-0 flex-1 px-3 py-1">
@@ -173,7 +180,7 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
       </main>
 
       <footer className="px-4 pb-4 pt-1">
-        <p className="min-h-[42px] text-[14.5px] leading-snug" aria-live="polite" style={error && !postedUrl ? { color: C.lost } : undefined}>
+        <p className="h-[60px] text-[14.5px] leading-snug" aria-live="polite" style={error && !postedUrl ? { color: C.lost } : undefined}>
           {verdict}
         </p>
         <div className="mt-2 flex gap-3">

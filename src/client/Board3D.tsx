@@ -36,7 +36,7 @@ import { W, H } from '../shared/engine';
 import type { PublicDesk } from '../shared/api';
 import { fromMug, ITEM_NAMES, layoutOf, sourceOf, STEP_MS } from './Board';
 import type { BoardMode, BoardProps, Layout } from './Board';
-import { C, Tick } from './art';
+import { bookLook, C, Tick } from './art';
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
@@ -457,16 +457,15 @@ class DeskScene {
     }
 
     // Books, in stacks of one or two, turned as in the 2D view.
-    this.lay.books.forEach((t, i) => {
-      const seed = t + i;
-      const deg = [-5, 3, -2, 6, 1, -4][seed % 6]!;
+    this.lay.books.forEach((t) => {
+      const { color, under, deg } = bookLook(t);
       const g = new Group();
       let y = 0;
-      if (seed % 2 === 0) {
-        g.add(book(C.books[(seed + 1) % 3]!, deg - 7));
+      if (under) {
+        g.add(book(under, deg - 7));
         y = BOOK_H;
       }
-      const b = book(C.books[seed % 3]!, deg);
+      const b = book(color, deg);
       b.position.y = y;
       g.add(b, shadow(0.92, 0.84, y ? 0.2 : 0.16, true));
       g.position.set(tx(t), 0, tz(t));

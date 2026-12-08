@@ -261,7 +261,7 @@ export function checkPlayerDesk(grid: unknown): DeskCheck {
   if (freeTiles(puzzle).length < PLAYER_DESK.napkins) return { ok: false, reason: 'Leave room for four napkins.' };
   const dry = simulate(puzzle, []).saved;
   if (dry.length) {
-    return { ok: false, reason: `With no napkins down, the coffee has to reach everything. It never gets to ${joinWords(dry.map((ch) => `the ${ITEM_WORDS[ch]}`))}.` };
+    return { ok: false, reason: `With no napkins, the coffee must reach everything. It never gets to ${joinWords(dry.map((ch) => `the ${ITEM_WORDS[ch]}`))}.` };
   }
   const solution = solve(puzzle);
   if (solution.best < PLAYER_DESK.minBest) {

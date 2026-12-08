@@ -22,14 +22,24 @@ function Spin({ x, y, deg, w = 100, children }: At & { deg: number; w?: number; 
   return <g transform={`translate(${x} ${y}) rotate(${deg} ${w / 2} 50)`}>{children}</g>;
 }
 
+/**
+ * How the books on tile `t` look. It depends on the tile alone, so adding or lifting a book never
+ * changes the others. Blue and brown only: green is the notebook's, and must not be mistaken for it.
+ */
+export function bookLook(t: number): { color: string; under: string | null; deg: number } {
+  return {
+    color: C.books[t % 2]!,
+    under: t % 3 === 0 ? C.books[(t + 1) % 2]! : null,
+    deg: [-5, 3, -2, 6, 1, -4][t % 6]!,
+  };
+}
+
 export function Book({ x, y, seed }: At & { seed: number }) {
-  const color = C.books[seed % 3]!;
-  const deg = [-5, 3, -2, 6, 1, -4][seed % 6]!;
-  const second = seed % 2 === 0;
+  const { color, under, deg } = bookLook(seed);
   return (
     <Spin x={x} y={y} deg={deg}>
       {/* a thinner book underneath shows the stack */}
-      {second && <rect x="12" y="14" width="80" height="74" rx="9" fill={C.books[(seed + 1) % 3]} stroke={C.ink} strokeWidth="3.5" transform="rotate(-7 50 50)" />}
+      {under && <rect x="12" y="14" width="80" height="74" rx="9" fill={under} stroke={C.ink} strokeWidth="3.5" transform="rotate(-7 50 50)" />}
       <rect x="9" y="17" width="82" height="74" rx="10" fill={C.edge} />
       <rect x="9" y="9" width="82" height="74" rx="10" fill={color} stroke={C.ink} strokeWidth="4" />
       <rect x="19" y="9" width="9" height="74" fill={C.ink} opacity="0.2" />

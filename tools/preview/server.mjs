@@ -32,6 +32,8 @@ function memoryStore() {
     async hSet(k, fv) { Object.assign(hash(k), fv); return Object.keys(fv).length; },
     async hSetNX(k, f, v) { const h = hash(k); if (f in h) return 0; h[f] = v; return 1; },
     async hIncrBy(k, f, n) { const h = hash(k); h[f] = String(Number(h[f] ?? 0) + n); return Number(h[f]); },
+    async zAdd(k, ...ms) { if (!data.has(k)) data.set(k, new Map()); const z = data.get(k); let a = 0; for (const m of ms) { if (!z.has(m.member)) a++; z.set(m.member, m.score); } return a; },
+    async zRank(k, member) { const z = data.get(k); if (!z?.has(member)) return undefined; return [...z.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1)).findIndex(([m]) => m === member); },
   };
 }
 

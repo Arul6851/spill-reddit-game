@@ -43,6 +43,23 @@ function memoryStore(): Store & { data: Map<string, unknown> } {
       h[f] = String(Number(h[f] ?? 0) + n);
       return Number(h[f]);
     },
+    // Sorted sets as Redis keeps them: lowest score first, ties by member.
+    async zAdd(k, ...members) {
+      if (!data.has(k)) data.set(k, new Map<string, number>());
+      const z = data.get(k) as Map<string, number>;
+      let added = 0;
+      for (const m of members) {
+        if (!z.has(m.member)) added++;
+        z.set(m.member, m.score);
+      }
+      return added;
+    },
+    async zRank(k, member) {
+      const z = data.get(k) as Map<string, number> | undefined;
+      if (!z?.has(member)) return undefined;
+      const order = [...z.entries()].sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      return order.findIndex(([m]) => m === member);
+    },
   };
 }
 
@@ -216,6 +233,43 @@ void test('streaks count consecutive daily desks', async () => {
   assert.ok(!('error' in played));
   assert.equal(played.record.streak, 1);
   assert.equal(played.record.bestStreak, 3);
+});
+
+void test('finished hunts rank by spills to spotless, then by time', async () => {
+  const store = memoryStore();
+  const at = { postId: 't3_a', offset: 0 };
+  const hunt = async (userId: string, spills: number, seconds: number, solve: boolean) => {
+    for (let i = 1; i <= spills; i++) {
+      const last = i === spills;
+      const napkins = last && solve ? desk1.bestLayout : [];
+      const now = DAY1 + (last ? seconds * 1000 : 0);
+      const out = await submitAttempt(store, { ...at, userId, napkins, now });
+      assert.ok(!('error' in out));
+    }
+  };
+  await hunt('t2_slow', 2, 60, true);
+  await hunt('t2_fast', 2, 20, true);
+  await hunt('t2_first', 1, 0, true);
+  await hunt('t2_first2', 1, 0, true);
+  await hunt('t2_three', 3, 5, true);
+  await hunt('t2_never', 6, 0, false);
+  const place = async (userId: string) => {
+    const h = (await loadInit(store, { ...at, userId, username: userId, now: DAY1 + DAY })).levels[0]?.result?.hunt;
+    return [h?.rank, h?.finished, h?.beatPercent];
+  };
+  // Spotless on the first spill ties for first; on the same spill, the faster player is ahead.
+  assert.deepEqual(await place('t2_first'), [1, 6, 80]);
+  assert.deepEqual(await place('t2_first2'), [1, 6, 80]);
+  assert.deepEqual(await place('t2_fast'), [3, 6, 60]);
+  assert.deepEqual(await place('t2_slow'), [4, 6, 40]);
+  assert.deepEqual(await place('t2_three'), [5, 6, 20]);
+  assert.deepEqual(await place('t2_never'), [6, 6, 0]);
+
+  // Hunts finished before times were ranked join the order when their player next opens the post.
+  store.data.delete(keys.huntTime(desk1.id, 2));
+  assert.deepEqual(await place('t2_slow'), [3, 6, 60], 'alone in the order for now: ahead of nobody it knows about');
+  assert.deepEqual(await place('t2_fast'), [3, 6, 60]);
+  assert.deepEqual(await place('t2_slow'), [4, 6, 40]);
 });
 
 void test('a player desk is checked, posted once a day and plays like any other', async () => {

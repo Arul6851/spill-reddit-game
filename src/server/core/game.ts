@@ -23,6 +23,9 @@ export type Store = {
   hSet(key: string, fieldValues: Record<string, string>): Promise<number>;
   hSetNX(key: string, field: string, value: string): Promise<number>;
   hIncrBy(key: string, field: string, value: number): Promise<number>;
+  zAdd(key: string, ...members: { member: string; score: number }[]): Promise<number>;
+  /** The member's place in the set, lowest score first, counted from 0. Undefined if it is not there. */
+  zRank(key: string, member: string): Promise<number | undefined>;
 };
 
 export type PostInfo = {
@@ -49,6 +52,8 @@ export const keys = {
   heat: (deskId: string) => `heat:${deskId}`,
   /** How the hunts on a desk ended: s1 to s6 for the spill that solved it, x for never. */
   hunt: (deskId: string) => `hunt:${deskId}`,
+  /** Players who left a desk spotless on spill `spills` (2 to 6), scored by the milliseconds since their first spill. */
+  huntTime: (deskId: string, spills: number) => `hunttime:${deskId}:${spills}`,
   user: (userId: string) => `user:${userId}`,
   office: 'office',
   dailyPost: (day: number) => `daily:day:${day}`,
@@ -194,10 +199,15 @@ function lastLayout(desk: Desk, mine: Mine): number[] {
   return mine.attempt.napkins;
 }
 
-/** A finished hunt's place among all finished hunts on the desk: fewer spills is better, never solving is last. */
-function huntRank(stats: Record<string, string> | undefined, solvedAt: number | null): Pick<Hunt, 'finished' | 'rank' | 'beatPercent'> {
+/**
+ * A finished hunt's place among all finished hunts on the desk: fewer spills is better, then less time
+ * from the first spill to the one that left it spotless. Spotless on the first spill ties for first,
+ * and hunts the cat won tie for last. `faster` is how many players were spotless on the same spill sooner.
+ */
+function huntRank(stats: Record<string, string> | undefined, solvedAt: number | null, faster: number): Pick<Hunt, 'finished' | 'rank' | 'beatPercent'> {
   const s = stats ?? {};
   const mine = solvedAt ?? MAX_SPILLS + 1;
+  const timed = solvedAt !== null && solvedAt > 1;
   let finished = 0;
   let better = 0;
   let worse = 0;
@@ -206,8 +216,27 @@ function huntRank(stats: Record<string, string> | undefined, solvedAt: number | 
     finished += count;
     if (n < mine) better += count;
     else if (n > mine) worse += count;
+    else if (timed) {
+      better += faster;
+      worse += Math.max(0, count - 1 - faster);
+    }
   }
   return { finished, rank: 1 + better, beatPercent: finished > 1 ? Math.round((100 * worse) / (finished - 1)) : 0 };
+}
+
+/**
+ * How many players left the desk spotless on the same spill as this player, and sooner. Hunts finished
+ * before times were ranked are added to the order here, the next time their player opens the post.
+ */
+async function fasterOnSameSpill(store: Store, deskId: string, userId: string, solvedAt: number | null, ms: number | null): Promise<number> {
+  if (solvedAt === null || solvedAt < 2) return 0;
+  const key = keys.huntTime(deskId, solvedAt);
+  let place = await store.zRank(key, userId);
+  if (place === undefined) {
+    await store.zAdd(key, { member: userId, score: ms ?? 0 });
+    place = await store.zRank(key, userId);
+  }
+  return place ?? 0;
 }
 
 /** What a caller has already read, so a post with three desks does not read it three times. */
@@ -227,7 +256,9 @@ async function buildResult(store: Store, desk: Desk, mine: Mine, userId: string,
   ]);
   const heat: number[] = [];
   if (state.done) for (let t = 0; t < desk.grid.length; t++) heat.push(num(heatHash?.[String(t)]));
-  const place = state.done ? huntRank(huntStats, state.solvedAt) : { finished: 0, rank: 0, beatPercent: 0 };
+  const place = state.done
+    ? huntRank(huntStats, state.solvedAt, await fasterOnSameSpill(store, desk.id, userId, state.solvedAt, state.ms))
+    : { finished: 0, rank: 0, beatPercent: 0 };
   return {
     outcome,
     napkins: attempt.napkins,
@@ -352,9 +383,10 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
       // Two requests at once can both pass the check above. The count settles which is one too many.
       if (spills <= MAX_SPILLS) {
         const update: Record<string, string> = { rows: JSON.stringify([...state.rows, rowOf(outcome.saved)]), last: JSON.stringify(napkins) };
+        const ms = Math.max(0, input.now - mine.attempt.time);
         if (perfect) {
           update.solvedAt = String(spills);
-          update.ms = String(Math.max(0, input.now - mine.attempt.time));
+          update.ms = String(ms);
         }
         await store.hSet(attemptKey, update);
         let gained = 0;
@@ -362,6 +394,7 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
           gained = daily ? pointsForSpotless(spills) : 0;
           await Promise.all([
             store.hIncrBy(keys.hunt(desk.id), 's' + spills, 1),
+            store.zAdd(keys.huntTime(desk.id, spills), { member: input.userId, score: ms }),
             store.hIncrBy(userKey, 'spotless', 1),
             gained > 0 ? store.hIncrBy(userKey, 'points', gained) : Promise.resolve(0),
           ]);

@@ -48,6 +48,7 @@ html.game-lock body {
 
 /* The board is the biggest square that fits the space left over. */
 .board-area {
+  position: relative;
   container-type: size;
   display: grid;
   place-items: center;
@@ -158,29 +159,66 @@ html.game-lock body {
   outline-offset: 2px;
 }
 .career-bar {
+  position: relative;
   display: block;
-  height: 9px;
-  margin: 6px 0 1px;
+  height: 10px;
+  margin: 6px 0 5px;
   border-radius: 6px;
   background: rgb(43 33 24 / 0.13);
   overflow: hidden;
 }
 .career-bar > span {
-  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
   height: 100%;
   border-radius: 6px;
+}
+/* This spill's points, solid, growing in after what was there before. */
+.career-gain {
+  /* A nub even at nothing, so the bar never reads as broken. */
+  min-width: 9px;
   background: var(--color-saved);
   transition: width 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.career-new {
+/* What the bar held before this spill: the same green, faded. */
+.career-before {
+  background: #a1ccb8;
+}
+/* "Promoted to Intern", with a short highlighter sweep behind it. */
+.career-promoted {
+  position: relative;
+  isolation: isolate;
   display: inline-block;
-  margin-right: 2px;
-  padding: 1px 7px 2px;
-  border-radius: 8px;
-  background: var(--color-saved);
-  color: var(--color-napkin);
-  font-size: 13px;
-  animation: cat-in 520ms cubic-bezier(0.2, 1.3, 0.4, 1) 600ms both;
+  font-size: 14.5px;
+  line-height: 1.2;
+}
+.career-promoted::before {
+  content: '';
+  position: absolute;
+  inset: -1px -6px -1px -5px;
+  z-index: -1;
+  border-radius: 6px;
+  background: var(--color-paw);
+  transform-origin: left center;
+  animation: promo-sweep 2600ms cubic-bezier(0.2, 0.8, 0.2, 1) 700ms both;
+}
+@keyframes promo-sweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.85;
+  }
+  16% {
+    transform: none;
+    opacity: 0.85;
+  }
+  62% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: none;
+    opacity: 0.28;
+  }
 }
 /* The whole ladder, top rung first. The player's rung is a napkin with an ink edge. */
 .ladder {
@@ -610,23 +648,33 @@ html.game-lock body {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .13 0 0 0 0 .09 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)'/%3E%3C/svg%3E") local 0 0 / 140px 140px,
     linear-gradient(transparent 11px, var(--color-napkin) 11px) local;
 }
+/* The verdict, stamped over the middle of the desk. It never takes a tap. */
+.desk-stamp {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
 .stamp {
   display: inline-block;
-  margin: 2px 0 0 4px;
-  padding: 3px 14px 5px;
+  padding: 0.1em 0.42em 0.17em;
+  background: rgb(255 253 247 / 0.72);
   border: 3px solid currentColor;
   border-radius: 11px;
   box-shadow:
     inset 0 0 0 2px var(--color-napkin),
     inset 0 0 0 4.5px currentColor;
-  font-size: 28px;
+  font-size: clamp(24px, 12cqmin, 44px);
   line-height: 1.05;
-  transform: rotate(-5deg);
+  white-space: nowrap;
+  transform: rotate(-9deg);
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='i'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.75'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23i)'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='i'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.75'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23i)'/%3E%3C/svg%3E");
   -webkit-mask-size: 90px 90px;
   mask-size: 90px 90px;
-  animation: stamp-in 380ms cubic-bezier(0.3, 1.45, 0.5, 1) 180ms both;
+  animation: stamp-in 380ms cubic-bezier(0.3, 1.45, 0.5, 1) 450ms both;
 }
 .stamp-saved {
   color: var(--color-saved);
@@ -637,14 +685,14 @@ html.game-lock body {
 @keyframes stamp-in {
   0% {
     opacity: 0;
-    transform: rotate(-13deg) scale(1.9);
+    transform: rotate(-15deg) scale(1.9);
   }
   50% {
     opacity: 1;
   }
   100% {
     opacity: 1;
-    transform: rotate(-5deg);
+    transform: rotate(-9deg);
   }
 }
 .board-wrap {
@@ -669,9 +717,12 @@ html.game-lock body {
   .cat-face,
   .cat-peek,
   .cat-hop,
-  .career-new,
+  .career-promoted::before,
   .pips.pulse {
     animation: none !important;
+  }
+  .career-promoted::before {
+    opacity: 0.28;
   }
   .board-wrap {
     transition: none;

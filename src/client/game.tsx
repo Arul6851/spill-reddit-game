@@ -10,10 +10,10 @@ import type { Hunt, InitResponse, LevelInit, PlayerRecord, PublicDesk, ResultPay
 import { careerOf } from '../shared/career';
 import { Board, STEP_MS } from './Board';
 import type { BoardMode } from './Board';
-import { C } from './art';
+import { C, Cookie, Laptop, Notebook, Phone } from './art';
 import { CatFace, catMood } from './CatFace';
 import type { CatMood } from './CatFace';
-import { dayLine, HINT, huntHeadline, huntLine, levelTitle, rarityShort, shortHeadline, TAB_NAMES, took } from './copy';
+import { bestSpill, dayLine, HINT, huntHeadline, huntLine, levelTitle, perfectSaves, rarityShort, shortHeadline, TAB_NAMES, took } from './copy';
 import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
 import { More } from './More';
@@ -164,7 +164,7 @@ export const App = () => {
 
   /** Puts desk `i` on screen: its result card if the hunt there is over, the desk with the first layout down if it is under way, else a fresh desk. */
   const openLevel = useCallback(
-    (i: number, r: ResultPayload | null) => {
+    (i: number, r: ResultPayload | null, desk: PublicDesk) => {
       clearTimers();
       setLevel(i);
       setPractice(false);
@@ -172,8 +172,9 @@ export const App = () => {
       setView('card');
       setAnimate(false);
       if (r && r.hunt.done) {
-        setNapkins(r.napkins);
-        setShown(r.outcome);
+        // The finished card draws the last spill: on a spotless desk, the one that saved everything.
+        setNapkins(r.lastNapkins);
+        setShown(simulate(desk, r.lastNapkins));
         setPhase('result');
         sound.mood('calm');
       } else if (r) {
@@ -200,7 +201,7 @@ export const App = () => {
       // Open on the first desk the player has not finished, or on the last one when all are done.
       const next = rs.findIndex((r) => !r || !r.hunt.done);
       const start = next === -1 ? rs.length - 1 : next;
-      openLevel(start, rs[start] ?? null);
+      openLevel(start, rs[start] ?? null, data.levels[start]!.desk);
     },
     [openLevel]
   );
@@ -320,8 +321,9 @@ export const App = () => {
   function showOfficial(r: ResultPayload) {
     clearTimers();
     storeResult(level, r);
-    setNapkins(r.napkins);
-    setShown(r.outcome);
+    const drawn = r.hunt.done ? r.lastNapkins : r.napkins;
+    setNapkins(drawn);
+    setShown(r.hunt.done ? simulate(desk, drawn) : r.outcome);
     setAnimate(false);
     setPractice(false);
     setView('card');
@@ -331,7 +333,7 @@ export const App = () => {
   const pickLevel = (i: number) => {
     if (i === level || phase === 'spill' || busy.current || !isOpen(i)) return;
     sound.play(results[i] ? 'tap' : 'unlock');
-    openLevel(i, results[i] ?? null);
+    openLevel(i, results[i] ?? null, levels[i]!.desk);
   };
 
   const onTile = (t: number) => {
@@ -498,9 +500,24 @@ export const App = () => {
   const settled = phase === 'result';
   const isToday = init.kind === 'daily' && init.day >= init.today;
   const next = nextLevel !== -1 && isOpen(nextLevel) ? { name: LEVEL_NAMES[nextLevel] ?? 'the next desk', go: () => pickLevel(nextLevel) } : null;
-  // The cat at the far edge of the desk. On the result card it is beside the headline instead.
+  /** The finished desk's card is up: its verdict is stamped over the desk. */
+  const finished = phase === 'result' && view === 'card' && Boolean(shown) && !isPractice && !saveError && result?.hunt.done === true;
+  const won = Boolean(result?.hunt.solvedAt);
+  // The cat at the far edge of the desk. On the hunt and practice cards it is beside the headline instead.
   const cat: CatMood | null =
-    phase === 'spill' ? watching : phase === 'result' ? (view === 'card' || !shown ? null : catMood(shown)) : napkins.length >= desk.napkins ? 'grumpy' : 'pleased';
+    phase === 'spill'
+      ? watching
+      : phase === 'result'
+        ? finished
+          ? won
+            ? 'furious'
+            : 'smug'
+          : view === 'card' || !shown
+            ? null
+            : catMood(shown)
+        : napkins.length >= desk.napkins
+          ? 'grumpy'
+          : 'pleased';
   const boardProps = {
     desk,
     cat,
@@ -557,12 +574,14 @@ export const App = () => {
       {use3D && Board3D ? (
         <main className="board-area min-h-0 flex-1 py-1">
           <Board3D key={desk.id} {...boardProps} onFail={() => setUse3D(false)} />
+          {finished && <DeskStamp key={`${desk.id}-stamp`} won={won} />}
         </main>
       ) : (
         <main className="board-area min-h-0 flex-1 px-3 py-1">
           <div className="board-fit" style={{ ['--board-h' as string]: rowsOf(desk.grid) * 100 + 62 }}>
             <Board key={desk.id} {...boardProps} />
           </div>
+          {finished && <DeskStamp key={`${desk.id}-stamp`} won={won} />}
         </main>
       )}
 
@@ -797,35 +816,55 @@ function Headline({ text, mood }: { text: string; mood: CatMood }) {
   );
 }
 
-/** The verdict on a finished desk, inked on the slip with a rubber stamp. */
-function Stamp({ text, tone, said }: { text: string; tone: 'saved' | 'lost'; said: string }) {
+/** The verdict on a finished desk, inked over the desk itself with a rubber stamp. */
+function DeskStamp({ won }: { won: boolean }) {
   return (
-    <div className="flex items-center gap-3">
-      <h2 className="min-w-0 flex-1">
-        <span className="sr-only">{said}</span>
-        <span className={`stamp display stamp-${tone}`} aria-hidden="true">
-          {text}
-        </span>
-      </h2>
-      <CatFace mood={tone === 'saved' ? 'furious' : 'smug'} />
+    <div className="desk-stamp" aria-hidden="true">
+      <span className={`stamp display ${won ? 'stamp-saved' : 'stamp-lost'}`}>{won ? 'Spotless' : 'Cat wins'}</span>
     </div>
   );
 }
 
 const rowScore = (row: string) => [...row].reduce((n, ch) => n + (POINTS[ch] ?? 0), 0);
 
-/** One row of four squares per spill: filled for a thing that stayed dry, in the order laptop, phone, notebook, cookie. */
+/** One thing on the desk, drawn small with the desk's own art, over its column of squares. */
+function ItemIcon({ ch }: { ch: string }) {
+  return (
+    <svg width="17" height="17" viewBox="0 0 100 100" aria-hidden="true" className="mb-[2px]">
+      {ch === 'L' ? (
+        <g transform="translate(0 27) scale(0.5)">
+          <Laptop x={0} y={0} />
+        </g>
+      ) : ch === 'P' ? (
+        <Phone x={0} y={-2} />
+      ) : ch === 'N' ? (
+        <Notebook x={0} y={-2} />
+      ) : (
+        <Cookie x={0} y={-6} />
+      )}
+    </svg>
+  );
+}
+
+/** One row of four squares per spill: filled for a thing that stayed dry, under the laptop, phone, notebook and cookie. */
 function Squares({ rows }: { rows: string[] }) {
   const said = rows.map((row, i) => `spill ${i + 1} saved ${rowScore(row)}`).join(', ');
+  // Four or more rows get smaller squares, so the card leaves the desk room.
+  const small = rows.length > 3;
   return (
-    <div className="grid shrink-0 gap-[3px]" role="img" aria-label={`What each spill saved: ${said}`}>
-      {rows.map((row, i) => (
-        <div key={i} className="squares-row flex gap-[3px]">
-          {ITEM_ORDER.map((ch) => (
-            <span key={ch} className="h-[12px] w-[12px] rounded-[3.5px]" style={row.includes(ch) ? { background: C.saved } : { boxShadow: `inset 0 0 0 2px ${C.lost}`, opacity: 0.6 }} />
-          ))}
-        </div>
+    <div className={`grid shrink-0 grid-cols-[repeat(4,17px)] justify-items-center ${small ? 'gap-y-[2px]' : 'gap-y-[3px]'}`} role="img" aria-label={`What each spill saved: ${said}`}>
+      {ITEM_ORDER.map((ch) => (
+        <ItemIcon key={ch} ch={ch} />
       ))}
+      {rows.flatMap((row, i) =>
+        ITEM_ORDER.map((ch) => (
+          <span
+            key={`${i}${ch}`}
+            className={small ? 'h-[10px] w-[10px] rounded-[3px]' : 'h-[12px] w-[12px] rounded-[3.5px]'}
+            style={row.includes(ch) ? { background: C.saved } : { boxShadow: `inset 0 0 0 ${small ? 1.8 : 2}px ${C.lost}`, opacity: 0.6 }}
+          />
+        ))
+      )}
     </div>
   );
 }
@@ -895,14 +934,15 @@ function ResultCard(props: {
   );
   return (
     <section className="sheet result-card slip max-h-[calc(100dvh-108px)] overflow-y-auto px-4 pb-2" aria-live="polite">
-      <Stamp text={solved ? 'Spotless' : 'The cat won'} tone={solved ? 'saved' : 'lost'} said={huntHeadline(h)} />
-      <div className="mt-2 flex items-center gap-3.5">
-        {solved ? <Score value={solved} unit={solved === 1 ? 'spill' : 'spills'} /> : <Score value={Math.max(...h.rows.map(rowScore))} unit={`of ${o.maxScore}`} />}
+      {/* The verdict is stamped over the desk; this says it for screen readers. */}
+      <h2 className="sr-only">{huntHeadline(h)}</h2>
+      <div className="flex items-center gap-3.5">
+        <Score value={h.spills} unit={h.spills === 1 ? 'spill' : 'spills'} />
         <Squares rows={h.rows} />
         <Stats
           lines={[
-            huntLine(h),
-            solved === 1 ? rarityShort(o.score, o.maxScore, r.rarity.betterThan, r.rarity.bestCount) : `First spill beat ${r.rarity.betterThan}%`,
+            huntLine(h, props.isToday),
+            solved ? perfectSaves(r.rarity.bestCount) : bestSpill(Math.max(...h.rows.map(rowScore)), o.maxScore),
             solved && solved > 1 && h.ms ? took(h.ms) : null,
           ]}
         />

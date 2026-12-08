@@ -180,6 +180,20 @@ function huntState(mine: Mine, firstRow: string, firstPerfect: boolean): Pick<Hu
   return { spills, solvedAt, done: solvedAt !== null || spills >= MAX_SPILLS, rows, ms: solvedAt === null ? null : num(mine.raw.ms) };
 }
 
+/**
+ * The napkins of the player's latest spill on a desk. Attempts from before it was kept, and
+ * anything that does not read back as a valid layout, give the first spill's.
+ */
+function lastLayout(desk: Desk, mine: Mine): number[] {
+  try {
+    const parsed: unknown = mine.raw.last ? JSON.parse(mine.raw.last) : null;
+    if (parsed !== null && isValidLayout(desk, parsed)) return parsed;
+  } catch {
+    // fall through to the first spill
+  }
+  return mine.attempt.napkins;
+}
+
 /** A finished hunt's place among all finished hunts on the desk: fewer spills is better, never solving is last. */
 function huntRank(stats: Record<string, string> | undefined, solvedAt: number | null): Pick<Hunt, 'finished' | 'rank' | 'beatPercent'> {
   const s = stats ?? {};
@@ -217,6 +231,7 @@ async function buildResult(store: Store, desk: Desk, mine: Mine, userId: string,
   return {
     outcome,
     napkins: attempt.napkins,
+    lastNapkins: lastLayout(desk, mine),
     rarity: { betterThan: attempt.betterThan, bestCount: desk.bestCount, total: desk.total },
     today: todayStats(stats, outcome.score),
     hunt: { ...state, ...place },
@@ -336,7 +351,7 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
       const spills = await store.hIncrBy(attemptKey, 'spills', 1);
       // Two requests at once can both pass the check above. The count settles which is one too many.
       if (spills <= MAX_SPILLS) {
-        const update: Record<string, string> = { rows: JSON.stringify([...state.rows, rowOf(outcome.saved)]) };
+        const update: Record<string, string> = { rows: JSON.stringify([...state.rows, rowOf(outcome.saved)]), last: JSON.stringify(napkins) };
         if (perfect) {
           update.solvedAt = String(spills);
           update.ms = String(Math.max(0, input.now - mine.attempt.time));

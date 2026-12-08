@@ -342,6 +342,8 @@ void test('the hunt: six spills at most to find the perfect save, and the answer
   // No hints while the hunt is on: not the perfect save, not where everyone put napkins.
   assert.deepEqual(first.bestLayout, []);
   assert.deepEqual(first.heat, []);
+  // The napkins of the latest spill, which the finished card draws: here the first.
+  assert.deepEqual(first.lastNapkins, []);
   const mid = await loadInit(store, { ...at, username: 'one', now: DAY1 });
   assert.equal(JSON.stringify(mid).includes(JSON.stringify(desk1.bestLayout)), false);
 
@@ -356,11 +358,13 @@ void test('the hunt: six spills at most to find the perfect save, and the answer
   assert.equal(second.today.players, 1);
   assert.equal(second.record.plays, 1);
   assert.deepEqual([second.gained, second.record.points], [0, 1]);
+  assert.deepEqual(second.lastNapkins, laptopOnly);
 
   const third = await submitAttempt(store, { ...at, napkins: desk1.bestLayout, now: DAY1 + 90_000 });
   assert.ok(!('error' in third));
   assert.deepEqual({ ...third.hunt, rows: third.hunt.rows.slice(-1) }, { spills: 3, solvedAt: 3, done: true, rows: ['LPNC'], ms: 90_000, finished: 1, rank: 1, beatPercent: 0 });
   assert.deepEqual(third.bestLayout, desk1.bestLayout);
+  assert.deepEqual(third.lastNapkins, desk1.bestLayout);
   assert.equal(third.heat.length, 49);
   // Spotless on the third spill is worth four more points.
   assert.deepEqual([third.gained, third.record.points, third.record.spotless], [4, 5, 1]);
@@ -369,6 +373,8 @@ void test('the hunt: six spills at most to find the perfect save, and the answer
   assert.ok(!('error' in fourth));
   assert.equal(fourth.hunt.spills, 3);
   assert.deepEqual([fourth.gained, fourth.record.points], [0, 5]);
+  // The spill that saved everything stays the one drawn.
+  assert.deepEqual(fourth.lastNapkins, desk1.bestLayout);
 
   // Another player uses all six without finding it.
   let last = null;
@@ -379,6 +385,7 @@ void test('the hunt: six spills at most to find the perfect save, and the answer
   assert.deepEqual(last.bestLayout, desk1.bestLayout);
   const mine = await loadInit(store, { ...at, username: 'one', now: DAY1 + DAY });
   assert.equal(mine.levels[0]?.result?.hunt.beatPercent, 100);
+  assert.deepEqual(mine.levels[0]?.result?.lastNapkins, desk1.bestLayout);
 
   const post = await getPost(store, 't3_a', 1);
   const results = [mine.levels[0]!.result, null, null];

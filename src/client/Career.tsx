@@ -15,35 +15,49 @@ function fill(c: CareerInfo, total: number): number {
 }
 
 /**
- * The player's title, a bar towards the next one, and what the last spill earned.
- * The bar starts where it was before that spill and grows to where it is now.
+ * The player's title, a bar towards the next one, and under it what the last spill earned and what is left.
+ * The bar keeps what was there before that spill, faded, and the new points grow in after it.
  */
 export function CareerStrip({ total, gained, onOpen }: { total: number; gained: number; onOpen: () => void }) {
   const now = careerOf(total);
   const before = careerOf(total - gained);
   const promoted = gained > 0 && now.rung > before.rung;
   const to = fill(now, total);
-  const [shown, setShown] = useState(promoted || gained === 0 ? (gained === 0 ? to : 0) : fill(before, total - gained));
+  // Where the bar stood before this spill, on the current title's bar: nothing yet after a promotion.
+  const from = gained === 0 ? to : promoted ? 0 : fill(before, total - gained);
+  const [shown, setShown] = useState(from);
   useEffect(() => {
     const id = window.setTimeout(() => setShown(to), 450);
     return () => window.clearTimeout(id);
   }, [to]);
+  const left = now.next ? `${now.next.at - total} to ${now.next.title}` : 'Top of the ladder';
   return (
-    <button type="button" className="career-strip" onClick={onOpen} aria-label={`Your title: ${now.title}, ${points(total)}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}. Open your career.`}>
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="display min-w-0 truncate text-[15.5px] leading-tight">
-          {promoted && <span className="career-new">Promoted </span>}
-          {now.title}
-        </span>
-        {gained > 0 && (
-          <span className="display shrink-0 text-[14px] leading-none" style={{ color: C.saved }}>
-            +{gained}
-          </span>
-        )}
-      </span>
+    <button
+      type="button"
+      className="career-strip"
+      onClick={onOpen}
+      aria-label={`${promoted ? 'Promoted to' : 'Your title:'} ${now.title}, ${points(total)}${gained > 0 ? `, ${gained} today` : ''}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}. Open your career.`}
+    >
+      <span className="display block truncate text-[15.5px] leading-tight">{now.title}</span>
       <span className="career-bar" aria-hidden="true">
-        <span style={{ width: `${shown * 100}%` }} />
+        <span className="career-gain" style={{ width: `${shown * 100}%` }} />
+        {gained > 0 && from > 0 && <span className="career-before" style={{ width: `${from * 100}%` }} />}
       </span>
+      {promoted ? (
+        <span className="career-promoted display">Promoted to {now.title}</span>
+      ) : (
+        <span className="block truncate text-[13.5px] leading-tight">
+          {gained > 0 && (
+            <>
+              <span className="display" style={{ color: C.saved }}>
+                +{gained} today
+              </span>
+              <span className="opacity-60"> · </span>
+            </>
+          )}
+          <span className="opacity-85">{left}</span>
+        </span>
+      )}
     </button>
   );
 }

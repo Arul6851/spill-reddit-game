@@ -69,6 +69,8 @@ export type Hunt = {
 export type ResultPayload = {
   outcome: Outcome;
   napkins: number[];
+  /** The napkins of the latest spill on this desk: once the hunt is over, the layout the finished card draws. */
+  lastNapkins: number[];
   rarity: {
     /** Percent of all layouts this score beats. */
     betterThan: number;

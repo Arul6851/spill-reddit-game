@@ -74,7 +74,7 @@ export const TAB_NAMES = ['Your desk', 'Big desk', 'Boardroom'];
 export function huntHeadline(h: Hunt): string {
   if (h.solvedAt === 1) return 'Spotless on the first spill. The cat is furious.';
   if (h.solvedAt) return `Spotless in ${word(h.solvedAt)} spills. The cat is furious.`;
-  return `${cap(word(h.spills))} spills, and the cat still won.`;
+  return `${cap(word(h.spills))} spills, and the cat wins.`;
 }
 
 /** "Took 2 min 5 s": the time between the first spill and the one that saved everything. */
@@ -83,12 +83,20 @@ export function took(ms: number): string {
   return s < 60 ? `Took ${s} s` : `Took ${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
-/** Where a finished hunt stands among the players who have finished the same desk. Fewer spills is better. */
-export function huntLine(h: Hunt): string {
+/**
+ * Where a finished hunt stands among the players who have finished the same desk. Fewer spills is better.
+ * `today` is false on a player's desk or an old daily desk, where "today" would be wrong.
+ */
+export function huntLine(h: Hunt, today: boolean): string {
   if (h.finished <= 1) return 'First to finish';
-  if (h.finished < 10) return `${ordinal(h.rank)} of ${h.finished} players`;
-  return `Beat ${h.beatPercent}% of ${fmt(h.finished)}`;
+  return `${ordinal(h.rank)} of ${fmt(h.finished)} ${today ? 'today' : 'players'}`;
 }
+
+/** A spotless desk: how many layouts save everything. */
+export const perfectSaves = (bestCount: number): string => (bestCount === 1 ? 'The only perfect save' : `1 of ${fmt(bestCount)} perfect saves`);
+
+/** A desk the cat won: the most any one spill saved. */
+export const bestSpill = (score: number, max: number): string => `Best spill saved ${score} of ${max}`;
 
 /** "So far: 2 of 3 spotless". Null until a second desk is finished. */
 export function dayLine(results: ({ hunt: Hunt } | null)[]): string | null {

@@ -5,7 +5,7 @@ import type { PlayerRecord, ResultPayload } from '../shared/api';
 import { careerOf, RANKS } from '../shared/career';
 import type { Career as CareerInfo } from '../shared/career';
 import { C } from './art';
-import { BackButton } from './Home';
+import { BackButton, Chevron } from './Home';
 
 const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
@@ -59,10 +59,16 @@ export function CareerStrip({ total, gained, streak, onOpen }: { total: number; 
           onClick={onOpen}
           aria-label={`${promoted ? 'Promoted to' : 'Your title:'} ${now.title}, ${points(total)}${gained > 0 ? `, ${gained} today` : ''}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}. Open your career.`}
         >
-          <span className="display block truncate text-[15.5px] leading-tight">{now.title}</span>
-          <span className="career-bar" aria-hidden="true">
-            <span className="career-gain" style={{ width: `${shown * 100}%` }} />
-            {gained > 0 && from > 0 && <span className="career-before" style={{ width: `${from * 100}%` }} />}
+          {/* The chevron, as on the desk rows, says the box opens a page. */}
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1">
+              <span className="display block truncate text-[15.5px] leading-tight">{now.title}</span>
+              <span className="career-bar" aria-hidden="true">
+                <span className="career-gain" style={{ width: `${shown * 100}%` }} />
+                {gained > 0 && from > 0 && <span className="career-before" style={{ width: `${from * 100}%` }} />}
+              </span>
+            </span>
+            <Chevron />
           </span>
         </button>
         {streak > 0 && (

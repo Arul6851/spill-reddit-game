@@ -235,3 +235,4 @@ Agreed 9 Dec 2026, about 00:50 IST, when the owner found the home screen clutter
 
   A logged-in player who has finished every desk lands on it when the post opens, and its back arrow goes to the title screen. The house on a desk and Home on the last card go to wherever the player lands.
 - Your career is no longer a home link: the career strip on the results page and on every finished card opens it.
+- The career box has a chevron on the right, as the desk rows do: the owner found it did not look tappable, which hid the career page (9 Dec, about 01:05 IST).

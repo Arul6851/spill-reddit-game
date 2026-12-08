@@ -7,7 +7,7 @@ Spill is a daily puzzle that lives in a Reddit post. Everyone in the subreddit g
 ## How to play
 
 1. Look at the desk from above: a puddle of coffee, some books, a laptop, a phone, a notebook and a cookie.
-2. Tap empty tiles to drop your four napkins. Tap a napkin to pick it up again.
+2. Tap empty tiles to drop your four napkins (five on the bigger desks). Tap a napkin to pick it up again.
 3. Press **Let it spill**. The coffee spreads one tile per step, up, down, left and right. It can't cross napkins or books.
 4. Anything the coffee touches is lost. The laptop is worth 5, the phone 3, the notebook 2 and the cookie 1. Save all 11 for a spotless desk.
 5. Not spotless? You saw where the coffee got through. Move your napkins and spill again. You get six spills per desk.

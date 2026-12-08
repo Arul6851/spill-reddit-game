@@ -107,6 +107,9 @@ export function dayLine(results: ({ hunt: Hunt } | null)[]): string | null {
 
 export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books. Save everything in six spills or fewer.";
 export const PITCH = 'The cat knocked the cup over. You have four napkins.';
+/** The pitch's four napkins are the 7 by 7 desk's. The bigger desks say their own count where they come up. */
+export const nextDesk = (name: string, napkins: number | undefined) => (napkins ? `Next: ${name}, with ${word(napkins)} napkins.` : `Next: ${name}.`);
+export const napkinsHere = (napkins: number) => `${word(napkins).replace(/^./, (c) => c.toUpperCase())} napkins on this desk.`;
 export const signLine = (n: number) => `Days since the cat got the laptop: ${n}`;
 
 /** Time left until the next daily desk at 00:05 UTC, as "5 h" or "40 min". */

@@ -7,7 +7,7 @@ import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
 import type { InitResponse } from '../shared/api';
 import { DeskScene, Logo } from './art';
-import { deskTitle, PITCH, untilNext, word } from './copy';
+import { deskTitle, nextDesk, PITCH, untilNext, word } from './copy';
 import { Sign } from './Sign';
 
 export const Splash = () => {
@@ -68,7 +68,7 @@ export const Splash = () => {
       const left = MAX_SPILLS - here.spills;
       line = `${word(left).replace(/^./, (c) => c.toUpperCase())} ${left === 1 ? 'spill' : 'spills'} left ${many ? `on ${name}` : 'to save everything'}.`;
     } else {
-      line = `${solved} of ${levels.length} spotless so far${today}. Next: ${name}.`;
+      line = `${solved} of ${levels.length} spotless so far${today}. ${nextDesk(name, levels[next]?.desk.napkins)}`;
     }
   } else if (data) {
     const players = levels[0]?.players ?? 0;

@@ -6,7 +6,7 @@ import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
 import type { InitResponse, ResultPayload } from '../shared/api';
 import { rowsOf } from '../shared/engine';
 import { C, DeskScene, Logo } from './art';
-import { deskName, deskTitle, PITCH, untilNext, word } from './copy';
+import { deskName, deskTitle, nextDesk, PITCH, untilNext, word } from './copy';
 
 /**
  * How a desk stands, at a glance: a tick when it was left spotless, a cross when the cat won, otherwise a small
@@ -171,7 +171,7 @@ export function Home(props: {
       const left = MAX_SPILLS - r.hunt.spills;
       caption = `${cap(word(left))} ${left === 1 ? 'spill' : 'spills'} left on ${name}.`;
     } else if (next === 0) caption = many ? 'Three desks, each bigger than the last.' : 'Made by a player. Four napkins, six steps.';
-    else caption = `Next: ${name}.`;
+    else caption = nextDesk(name, levels[next]?.desk.napkins);
   } else if (primary === 'results') {
     const solved = results.filter((r) => r?.hunt.solvedAt).length;
     caption = !many ? (solved ? 'Spotless.' : 'The cat won.') : solved === levels.length ? 'A spotless day.' : solved === 0 ? 'The cat won all three.' : `${solved} of ${levels.length} spotless.`;

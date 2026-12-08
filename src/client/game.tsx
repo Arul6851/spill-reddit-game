@@ -13,7 +13,7 @@ import type { BoardMode } from './Board';
 import { C, Cookie, Laptop, Notebook, Phone } from './art';
 import { CatFace, catMood } from './CatFace';
 import type { CatMood } from './CatFace';
-import { bestSpill, dayLine, deskName, HINT, huntHeadline, huntLine, perfectSaves, rarityShort, shortHeadline, took } from './copy';
+import { bestSpill, dayLine, deskName, HINT, huntHeadline, huntLine, napkinsHere, perfectSaves, rarityShort, shortHeadline, took } from './copy';
 import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
 import { Home, HomeButton } from './Home';
@@ -600,7 +600,12 @@ export const App = () => {
         {!settled && (
           <div className="mt-1.5 flex items-start justify-between gap-3">
             <p className="min-w-0 pt-0.5 text-[14px] leading-snug opacity-80">
-              {spillNo > 0 && <span className="block">{`Spill ${spillNo} of ${MAX_SPILLS}.`}</span>}
+              {/* A bigger desk names its napkins until its first spill: the pitch promised four. */}
+              {level > 0 && spillNo <= 1 ? (
+                <span className="block">{napkinsHere(desk.napkins)}</span>
+              ) : (
+                spillNo > 0 && <span className="block">{`Spill ${spillNo} of ${MAX_SPILLS}.`}</span>
+              )}
               Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
             </p>
             <Pips total={desk.napkins} left={desk.napkins - napkins.length} pulse={pulse} dim={phase === 'spill'} />

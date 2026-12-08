@@ -693,7 +693,8 @@ class DeskScene {
         this.add('napkin', 0, 200, fn);
       }
     }
-    if (!animate) this.render();
+    // Always draw now: a napkin picked up, or all of them cleared, starts no animation that would draw it.
+    this.render();
   }
 
   setHeat(heat: number[] | null) {

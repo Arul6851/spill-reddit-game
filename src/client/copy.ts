@@ -24,14 +24,23 @@ export function headline(o: Outcome): string {
   return `The cat got the laptop. You saved ${list(o.saved)}.`;
 }
 
+/** The headline in a few words, for the cards: the desk itself shows what got wet. */
+export function shortHeadline(o: Outcome): string {
+  if (o.lost.length === 0) return 'Spotless.';
+  if (o.saved.length === 0) return 'Total loss.';
+  return o.laptopSaved ? 'Laptop saved.' : 'The cat got the laptop.';
+}
+
 export const fmt = (n: number) => n.toLocaleString('en-US');
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 export const word = (n: number) => WORDS[n] ?? String(n);
 
-export function rarityLine(score: number, max: number, betterThan: number, total: number, bestCount: number, napkins: number): string {
-  if (score === max) return bestCount === 1 ? 'The only layout that saves everything.' : `One of only ${fmt(bestCount)} layouts that save everything.`;
-  return `That beats ${betterThan}% of all ${fmt(total)} ways to place ${word(napkins)} napkins.`;
+
+/** How rare a score is, in a few words. */
+export function rarityShort(score: number, max: number, betterThan: number, bestCount: number): string {
+  if (score === max) return bestCount === 1 ? 'The only perfect layout' : `1 of ${fmt(bestCount)} perfect layouts`;
+  return `Beat ${betterThan}% of layouts`;
 }
 
 export function ordinal(n: number): string {
@@ -68,29 +77,27 @@ export function huntHeadline(h: Hunt): string {
   return `${cap(word(h.spills))} spills, and the cat still won.`;
 }
 
-/** "2 min 5 s": the time between the first spill and the one that saved everything. */
+/** "Took 2 min 5 s": the time between the first spill and the one that saved everything. */
 export function took(ms: number): string {
   const s = Math.max(1, Math.round(ms / 1000));
-  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  return s < 60 ? `Took ${s} s` : `Took ${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
 /** Where a finished hunt stands among the players who have finished the same desk. Fewer spills is better. */
-export function huntLine(h: Hunt, today: boolean): string {
-  const when = today ? ' today' : '';
-  if (h.finished <= 1) return 'First to finish this desk';
-  if (h.finished < 10) return `${ordinal(h.rank)} of ${h.finished} players${when}`;
-  return `Fewer spills than ${h.beatPercent}% of ${fmt(h.finished)} players${when}`;
+export function huntLine(h: Hunt): string {
+  if (h.finished <= 1) return 'First to finish';
+  if (h.finished < 10) return `${ordinal(h.rank)} of ${h.finished} players`;
+  return `Beat ${h.beatPercent}% of ${fmt(h.finished)}`;
 }
 
-/** "Spotless on two of three desks, in 9 spills." Null until a second desk is finished. */
+/** "So far: 2 of 3 spotless". Null until a second desk is finished. */
 export function dayLine(results: ({ hunt: Hunt } | null)[]): string | null {
   const done = results.flatMap((r) => (r && r.hunt.done ? [r.hunt] : []));
   if (done.length < 2) return null;
   const solved = done.filter((h) => h.solvedAt).length;
   const spills = done.reduce((n, h) => n + h.spills, 0);
-  if (done.length < results.length) return `So far: spotless on ${word(solved)} of ${word(done.length)} desks, in ${spills} spills.`;
-  if (solved === done.length) return `A spotless day: all ${word(solved)} desks, in ${spills} spills.`;
-  return `The day: spotless on ${word(solved)} of ${word(done.length)} desks, in ${spills} spills.`;
+  if (solved === results.length) return `A spotless day, in ${spills} spills`;
+  return `${done.length < results.length ? 'So far' : 'The day'}: ${solved} of ${results.length} spotless`;
 }
 
 export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books. Save everything in six spills or fewer.";

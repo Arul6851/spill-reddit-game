@@ -13,7 +13,7 @@ import type { BoardMode } from './Board';
 import { C } from './art';
 import { CatFace, catMood } from './CatFace';
 import type { CatMood } from './CatFace';
-import { dayLine, HINT, headline, huntHeadline, huntLine, levelTitle, rarityLine, TAB_NAMES, took, word } from './copy';
+import { dayLine, HINT, huntHeadline, huntLine, levelTitle, rarityShort, shortHeadline, TAB_NAMES, took } from './copy';
 import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
 import { More } from './More';
@@ -600,7 +600,6 @@ export const App = () => {
             result={result}
             first={level === 0}
             isToday={isToday}
-            napkinsPerDesk={desk.napkins}
             dayTotal={dayLine(results)}
             career={record ? { total: record.points, gained: gain?.level === level ? gain.gained : 0 } : null}
             onCareer={() => {
@@ -762,23 +761,53 @@ function Pips({ total, left, pulse, dim }: { total: number; left: number; pulse:
   );
 }
 
-function Score({ score, max, unit }: { score: number; max: number; unit?: string }) {
+/** The score, big, with its unit under it: "8" over "of 11", or "2" over "spills". */
+function Score({ value, unit }: { value: number; unit: string }) {
   return (
-    <p className="display shrink-0 leading-none" aria-label={`${score} of ${max}${unit ? ` ${unit}` : ''}`}>
-      <span className="text-[44px]">{score}</span>
-      <span className="text-[21px]"> of {max}</span>
+    <p className="display flex shrink-0 flex-col items-center leading-none" aria-label={`${value} ${unit}`}>
+      <span className="text-[44px]">{value}</span>
+      <span className="mt-0.5 text-[15px] opacity-80">{unit}</span>
     </p>
+  );
+}
+
+/** A few short lines beside the squares. The first is in the display face. */
+function Stats({ lines }: { lines: (string | null | false | undefined)[] }) {
+  const shown = lines.filter((l): l is string => Boolean(l));
+  return (
+    <div className="min-w-0 flex-1">
+      {shown.map((l, i) => (
+        <p key={i} className={i === 0 ? 'display text-[15.5px] leading-tight' : 'mt-0.5 text-[14px] leading-tight opacity-85'}>
+          {l}
+        </p>
+      ))}
+    </div>
   );
 }
 
 type Next = { name: string; go: () => void } | null;
 
-/** The result in a line, and the cat's face saying the same thing. */
+/** The result in a few words, and the cat's face saying the same thing. */
 function Headline({ text, mood }: { text: string; mood: CatMood }) {
   return (
     <div className="flex items-center gap-3">
-      <h2 className="display min-w-0 flex-1 text-[19px] leading-[1.22]">{text}</h2>
+      <h2 className="display min-w-0 flex-1 text-[23px] leading-[1.15]">{text}</h2>
       <CatFace mood={mood} />
+    </div>
+  );
+}
+
+/** The verdict on a finished desk, inked on the slip with a rubber stamp. */
+function Stamp({ text, tone, said }: { text: string; tone: 'saved' | 'lost'; said: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <h2 className="min-w-0 flex-1">
+        <span className="sr-only">{said}</span>
+        <span className={`stamp display stamp-${tone}`} aria-hidden="true">
+          {text}
+        </span>
+      </h2>
+      <CatFace mood={tone === 'saved' ? 'furious' : 'smug'} />
     </div>
   );
 }
@@ -807,17 +836,12 @@ function HuntCard(props: { outcome: Outcome; level: LevelInit; hunt: Hunt; next:
   const { hist, total, bestCount } = props.level.odds;
   const left = MAX_SPILLS - props.hunt.spills;
   return (
-    <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-2 pt-3.5" aria-live="polite">
-      <Headline text={headline(o)} mood={catMood(o)} />
-      <div className="mt-2 flex items-center gap-3.5">
-        <Score score={o.score} max={o.maxScore} />
-        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.level.desk.napkins)}</p>
-      </div>
-      <div className="mt-2.5 flex items-center gap-3">
+    <section className="sheet result-card slip px-4 pb-2" aria-live="polite">
+      <Headline text={shortHeadline(o)} mood={catMood(o)} />
+      <div className="mt-1.5 flex items-center gap-3.5">
+        <Score value={o.score} unit={`of ${o.maxScore}`} />
         <Squares rows={props.hunt.rows} />
-        <p className="display text-[16px] leading-snug">
-          {left === 1 ? 'One spill left to save everything.' : `${word(left).replace(/^./, (c) => c.toUpperCase())} spills left to save everything.`}
-        </p>
+        <Stats lines={[`${left} ${left === 1 ? 'spill' : 'spills'} left`, rarityShort(o.score, o.maxScore, betterThanPercent(hist, total, o.score), bestCount)]} />
       </div>
       <div className={`mt-3 grid gap-2.5 ${props.next ? 'grid-cols-2' : ''}`}>
         {props.next && (
@@ -844,7 +868,6 @@ function ResultCard(props: {
   first: boolean;
   /** Today's daily post, as opposed to a player's desk or an old one. */
   isToday: boolean;
-  napkinsPerDesk: number;
   /** The day's score over every desk played, once there is more than one. */
   dayTotal: string | null;
   /** The player's career points, and those the spill that finished this desk earned. */
@@ -864,48 +887,44 @@ function ResultCard(props: {
   const { result: r, next } = props;
   const o = r.outcome;
   const h = r.hunt;
-  const first = rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk);
+  const solved = h.solvedAt;
   const shareButton = (primary: boolean) => (
-    <button className={`btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-card`} onClick={props.onShare} disabled={r.shared || props.sharing}>
-      {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share my result'}
+    <button className={`btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-card`} onClick={props.onShare} disabled={r.shared || props.sharing} aria-label={r.shared ? 'Shared' : 'Share your result as a reply under the pinned results comment'}>
+      {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share in comments'}
     </button>
   );
   return (
-    <section className="sheet result-card max-h-[calc(100dvh-108px)] overflow-y-auto rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
-      <Headline text={huntHeadline(h)} mood={h.solvedAt ? 'furious' : 'smug'} />
+    <section className="sheet result-card slip max-h-[calc(100dvh-108px)] overflow-y-auto px-4 pb-2" aria-live="polite">
+      <Stamp text={solved ? 'Spotless' : 'The cat won'} tone={solved ? 'saved' : 'lost'} said={huntHeadline(h)} />
       <div className="mt-2 flex items-center gap-3.5">
-        {h.solvedAt ? <Score score={h.solvedAt} max={MAX_SPILLS} unit="spills" /> : <Score score={Math.max(...h.rows.map(rowScore))} max={o.maxScore} />}
+        {solved ? <Score value={solved} unit={solved === 1 ? 'spill' : 'spills'} /> : <Score value={Math.max(...h.rows.map(rowScore))} unit={`of ${o.maxScore}`} />}
         <Squares rows={h.rows} />
-        <p className="text-[13.5px] leading-snug">{h.solvedAt === 1 ? first : `Your first spill saved ${o.score} of ${o.maxScore}. ${first}`}</p>
+        <Stats
+          lines={[
+            huntLine(h),
+            solved === 1 ? rarityShort(o.score, o.maxScore, r.rarity.betterThan, r.rarity.bestCount) : `First spill beat ${r.rarity.betterThan}%`,
+            solved && solved > 1 && h.ms ? took(h.ms) : null,
+          ]}
+        />
       </div>
-      <p className="mt-1.5 text-[14.5px] leading-snug">
-        {huntLine(h, props.isToday)}
-        {h.solvedAt && h.solvedAt > 1 && h.ms ? `. It took ${took(h.ms)}.` : ''}
-      </p>
       {props.first ? (
-        <>
-          <div className="mt-2.5">
-            <Sign
-              days={r.sign.daysSince}
-              note={props.isToday ? `So far, ${r.today.laptopPercent}% of players have saved the laptop today.` : `So far, ${r.today.laptopPercent}% of players have saved the laptop on this desk.`}
-              compact
-            />
-          </div>
-        </>
+        <div className="mt-3">
+          <Sign days={r.sign.daysSince} note={`${r.today.laptopPercent}% saved it ${props.isToday ? 'today' : 'on this desk'}`} compact />
+        </div>
       ) : (
-        props.dayTotal && <p className="display mt-2 text-[16px] leading-snug">{props.dayTotal}</p>
+        props.dayTotal && <p className="display mt-2.5 text-[16px] leading-snug">{props.dayTotal}</p>
       )}
       {props.career && (
         <div className="mt-2.5">
           <CareerStrip total={props.career.total} gained={props.career.gained} onOpen={props.onCareer} />
         </div>
       )}
-      <div className="mt-2.5 grid grid-cols-2 gap-2">
-        <button className="btn btn-secondary btn-card" onClick={props.onHeat}>
-          Where everyone put napkins
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button className="btn btn-secondary btn-card" onClick={props.onHeat} aria-label="Where everyone put napkins">
+          Everyone's napkins
         </button>
-        <button className="btn btn-secondary btn-card" onClick={props.onPerfect}>
-          Watch the perfect save
+        <button className="btn btn-secondary btn-card" onClick={props.onPerfect} aria-label="Watch the perfect save">
+          Perfect save
         </button>
         {next ? (
           <>
@@ -917,7 +936,7 @@ function ResultCard(props: {
         ) : (
           <>
             <button className="btn btn-secondary btn-card" onClick={props.onPractice}>
-              Practice again
+              Practice
             </button>
             {shareButton(true)}
           </>
@@ -926,7 +945,7 @@ function ResultCard(props: {
       <div className="flex justify-center gap-5">
         {next && (
           <button className="btn-quiet text-[14.5px]" onClick={props.onPractice}>
-            Practice again
+            Practice
           </button>
         )}
         {props.makeLabel && (
@@ -938,7 +957,6 @@ function ResultCard(props: {
           More desks
         </button>
       </div>
-      {!r.shared && <p className="text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under the pinned results comment.</p>}
     </section>
   );
 }
@@ -960,24 +978,15 @@ function PracticeCard(props: {
   // How rare the score is comes from the desk's counts. They say nothing about where the napkins go.
   const { hist, total, bestCount } = props.level.odds;
   return (
-    <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-4 pt-3.5" aria-live="polite">
-      <Headline text={headline(o)} mood={catMood(o)} />
-      <div className="mt-2 flex items-center gap-3.5">
-        <Score score={o.score} max={o.maxScore} />
-        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.level.desk.napkins)}</p>
+    <section className="sheet result-card slip px-4 pb-2" aria-live="polite">
+      <Headline text={shortHeadline(o)} mood={catMood(o)} />
+      <div className="mt-1.5 flex items-center gap-3.5">
+        <Score value={o.score} unit={`of ${o.maxScore}`} />
+        <Stats lines={[props.saveError ? null : props.loggedIn ? 'Practice round' : 'Practice round, not saved', rarityShort(o.score, o.maxScore, betterThanPercent(hist, total, o.score), bestCount)]} />
       </div>
-      {props.saveError ? (
+      {props.saveError && (
         <p className="mt-2 text-[15px] leading-snug" style={{ color: C.lost }}>
           {props.saveError}
-        </p>
-      ) : props.loggedIn ? (
-        <p className="mt-2 text-[15px] leading-snug opacity-80">Practice round. It does not change your result.</p>
-      ) : (
-        <p className="mt-2 text-[15px] leading-snug">
-          Practice round. Your score was not saved.{' '}
-          <button className="underline underline-offset-2" onClick={login}>
-            Log in to make it count.
-          </button>
         </p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -992,19 +1001,24 @@ function PracticeCard(props: {
         )}
         {r ? (
           <button className="btn btn-primary text-[15px]" onClick={props.onBack}>
-            Back to your result
+            Your result
           </button>
         ) : props.next && !props.saveError ? (
           <button className="btn btn-primary text-[15px] leading-tight" onClick={props.next.go}>
             Next: {props.next.name}
           </button>
         ) : !props.loggedIn ? (
-          <button className="btn btn-primary text-[15px]" onClick={login}>
+          <button className="btn btn-primary text-[15px] leading-tight" onClick={login}>
             Log in to make it count
           </button>
         ) : null}
       </div>
-      <div className="-mb-2 flex justify-center">
+      <div className="flex justify-center gap-5">
+        {!props.loggedIn && (props.next || r) && (
+          <button className="btn-quiet text-[14.5px]" onClick={login}>
+            Log in to make it count
+          </button>
+        )}
         <button className="btn-quiet text-[14.5px]" onClick={props.onMore}>
           More desks
         </button>

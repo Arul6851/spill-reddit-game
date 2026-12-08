@@ -160,7 +160,7 @@ html.game-lock body {
 .career-bar {
   display: block;
   height: 9px;
-  margin: 6px 0 5px;
+  margin: 6px 0 1px;
   border-radius: 6px;
   background: rgb(43 33 24 / 0.13);
   overflow: hidden;
@@ -602,6 +602,51 @@ html.game-lock body {
     transform: none;
   }
 }
+/* The cards are a slip torn off a pad: a torn top edge, a little paper grain, and the verdict stamped in ink. */
+.slip {
+  padding-top: 20px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='12'%3E%3Cpath d='M0 6.5 L4 3.5 L8.5 6 L13 2.5 L18 5.5 L22.5 3 L27 6.5 L32 2.8 L36.5 5.8 L41 3.2 L46 6.2 L51 2.6 L55.5 5.4 L60 3.4 L65 6.6 L70 3 L74.5 5.6 L79 2.8 L84 6 L88.5 3.4 L92.5 5.6 L96 6.5 L96 12 L0 12 Z' fill='%23FFFDF7'/%3E%3Cpath d='M0 6.5 L4 3.5 L8.5 6 L13 2.5 L18 5.5 L22.5 3 L27 6.5 L32 2.8 L36.5 5.8 L41 3.2 L46 6.2 L51 2.6 L55.5 5.4 L60 3.4 L65 6.6 L70 3 L74.5 5.6 L79 2.8 L84 6 L88.5 3.4 L92.5 5.6 L96 6.5' fill='none' stroke='%232B2118' stroke-width='2.2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x local 0 0 / 96px 12px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .17 0 0 0 0 .13 0 0 0 0 .09 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)'/%3E%3C/svg%3E") local 0 0 / 140px 140px,
+    linear-gradient(transparent 11px, var(--color-napkin) 11px) local;
+}
+.stamp {
+  display: inline-block;
+  margin: 2px 0 0 4px;
+  padding: 3px 14px 5px;
+  border: 3px solid currentColor;
+  border-radius: 11px;
+  box-shadow:
+    inset 0 0 0 2px var(--color-napkin),
+    inset 0 0 0 4.5px currentColor;
+  font-size: 28px;
+  line-height: 1.05;
+  transform: rotate(-5deg);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='i'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.75'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23i)'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='i'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.75'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23i)'/%3E%3C/svg%3E");
+  -webkit-mask-size: 90px 90px;
+  mask-size: 90px 90px;
+  animation: stamp-in 380ms cubic-bezier(0.3, 1.45, 0.5, 1) 180ms both;
+}
+.stamp-saved {
+  color: var(--color-saved);
+}
+.stamp-lost {
+  color: var(--color-lost);
+}
+@keyframes stamp-in {
+  0% {
+    opacity: 0;
+    transform: rotate(-13deg) scale(1.9);
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-5deg);
+  }
+}
 .board-wrap {
   transition: width 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -620,6 +665,7 @@ html.game-lock body {
   .cup-tip,
   .puddle-in,
   .sheet,
+  .stamp,
   .cat-face,
   .cat-peek,
   .cat-hop,

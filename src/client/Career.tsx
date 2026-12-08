@@ -15,7 +15,7 @@ function fill(c: CareerInfo, total: number): number {
 }
 
 /**
- * The player's title, the way to the next one, and what the last spill earned.
+ * The player's title, a bar towards the next one, and what the last spill earned.
  * The bar starts where it was before that spill and grows to where it is now.
  */
 export function CareerStrip({ total, gained, onOpen }: { total: number; gained: number; onOpen: () => void }) {
@@ -29,7 +29,7 @@ export function CareerStrip({ total, gained, onOpen }: { total: number; gained: 
     return () => window.clearTimeout(id);
   }, [to]);
   return (
-    <button type="button" className="career-strip" onClick={onOpen} aria-label={`Your title: ${now.title}, ${points(total)}. Open your career.`}>
+    <button type="button" className="career-strip" onClick={onOpen} aria-label={`Your title: ${now.title}, ${points(total)}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}. Open your career.`}>
       <span className="flex items-baseline justify-between gap-2">
         <span className="display min-w-0 truncate text-[15.5px] leading-tight">
           {promoted && <span className="career-new">Promoted </span>}
@@ -44,7 +44,6 @@ export function CareerStrip({ total, gained, onOpen }: { total: number; gained: 
       <span className="career-bar" aria-hidden="true">
         <span style={{ width: `${shown * 100}%` }} />
       </span>
-      <span className="block text-[12.5px] leading-tight opacity-75">{now.next ? `${points(now.next.at - total)} to ${now.next.title}` : 'Top of the ladder'}</span>
     </button>
   );
 }

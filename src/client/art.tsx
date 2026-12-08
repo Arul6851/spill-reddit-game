@@ -227,7 +227,8 @@ export function Tick({ x, y, delay }: At & { delay: number }) {
 }
 
 /** The feed card and home screen picture: the paw mid-push, the puddle reaching for the laptop. */
-export function DeskScene() {
+/** The feed card's picture. `alive` (the home screen only) has the paw nudge the mug now and then, as if it might again. */
+export function DeskScene({ alive = false }: { alive?: boolean } = {}) {
   return (
     <svg viewBox="0 0 460 214" className="block h-full w-full" role="img" aria-label="A cat's paw pushes a mug over. Coffee runs towards a laptop.">
       <defs>
@@ -254,10 +255,14 @@ export function DeskScene() {
           <rect x="190" y="88" width="28" height="14" rx="7" fill={C.coffeeHi} />
         </g>
         <Laptop x={-6} y={52} />
-        <g transform="rotate(-14 330 102)">
-          <Cup x={280} y={52} deg={180} />
+        <g className={alive ? 'scene-wobble' : undefined}>
+          <g transform="rotate(-14 330 102)">
+            <Cup x={280} y={52} deg={180} />
+          </g>
         </g>
-        <Paw x={336} y={56} deg={180} />
+        <g className={alive ? 'scene-nudge' : undefined}>
+          <Paw x={336} y={56} deg={180} />
+        </g>
       </g>
     </svg>
   );

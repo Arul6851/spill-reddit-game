@@ -213,3 +213,25 @@ Agreed 9 Dec 2026, about 00:40 IST, when the owner found the streak inside the c
 
 - The streak has its own tile beside the career box: a hand-drawn flame (`Flame` in `Career.tsx`, lost red with a paw-orange core), the number of days, and "day streak" under it. It is left out at 0. The career box keeps the title and the bar; the line "+N today · M to <next title>" or "Promoted to <title>" sits under both tiles, because at 360 px it does not fit beside the streak tile. Both tiles open the career page. The card is about 5 px taller than before, and still fits 360 x 640.
 - Fix, from the owner's phone: Clear napkins, or tapping a napkin to pick it up, left the napkins on the 3D desk until the next tap (the 3D desk draws only while something moves, and taking napkins away started no animation). `setNapkins` in `Board3D.tsx` now always draws.
+
+Agreed 9 Dec 2026, about 00:50 IST, when the owner found the home screen cluttered and like "another report page" ("there should be only a play button and if they have played already, then move to report page, else directly navigate to play screen", "a proper hero section ... maybe like a logo"):
+
+- The home is a title screen (`Home.tsx`), top to bottom:
+  - the day's title and the sound button;
+  - a drawn logo: the word Spill on a coffee puddle beside the tipped cup;
+  - the feed card's scene, with the paw and the cup gently moving;
+  - the pitch line;
+  - three small desk tiles. The next one bobs, and ticks, crosses and dashes show how each went;
+  - one line on where the player stands;
+  - one button. It is `Play` (straight to the next desk's opening) until all three are done, then `See your results`, or `Log in to make it count` for a logged-out player who has practised them all.
+
+  Its links are See your results (once played), Log in to make it count or Practise again (logged out), and Today's desks: day N.
+- The old home list moved to a results page (`Report.tsx`). It holds:
+  - the desk rows;
+  - the career strip with the streak tile;
+  - the sign;
+  - a button: Play the big desk, Play more desks or Play today's desks;
+  - links: More desks, Make a desk, Today's desks.
+
+  A logged-in player who has finished every desk lands on it when the post opens, and its back arrow goes to the title screen. The house on a desk and Home on the last card go to wherever the player lands.
+- Your career is no longer a home link: the career strip on the results page and on every finished card opens it.

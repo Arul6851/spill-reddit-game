@@ -365,10 +365,78 @@ html.game-lock body {
   outline: 3px solid var(--color-book-blue);
   outline-offset: -4px;
 }
-/* On a short screen the picture needs the room more than the pitch does. */
-@media (max-height: 599px) {
-  .home-pitch {
-    display: none;
+/* The home screen's logo, no wider than a phone's thumb reach. */
+.hero-logo {
+  width: min(100%, 290px);
+}
+/* The next desk in the home screen's row bobs a little: it is the one the button plays. */
+.mini-next {
+  animation: mini-bob 1800ms ease-in-out infinite;
+}
+@keyframes mini-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+/* The home screen's scene: now and then the paw nudges the mug, and the mug rocks. */
+.scene-nudge,
+.scene-wobble {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.scene-nudge {
+  animation: paw-nudge 3600ms ease-in-out 600ms infinite;
+}
+.scene-wobble {
+  animation: mug-rock 3600ms ease-in-out 600ms infinite;
+}
+@keyframes paw-nudge {
+  0%,
+  60%,
+  100% {
+    transform: translateX(0);
+  }
+  68% {
+    transform: translateX(-9px);
+  }
+  76% {
+    transform: translateX(0);
+  }
+  82% {
+    transform: translateX(-5px);
+  }
+  88% {
+    transform: translateX(0);
+  }
+}
+@keyframes mug-rock {
+  0%,
+  66%,
+  100% {
+    transform: rotate(0deg);
+  }
+  71% {
+    transform: rotate(-6deg);
+  }
+  78% {
+    transform: rotate(3deg);
+  }
+  85% {
+    transform: rotate(-3deg);
+  }
+  91% {
+    transform: rotate(1deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-next,
+  .scene-nudge,
+  .scene-wobble {
+    animation: none;
   }
 }
 .btn-quiet {

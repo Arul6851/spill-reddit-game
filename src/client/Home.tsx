@@ -1,13 +1,12 @@
-// The home screen of a post: its desks, how each stands for the player, and the way into the next one.
+// The home screen of a post: a title screen. The logo and the desk scene say what the game is, three small desks
+// show how the day stands, and one button plays the next desk, or shows the results once every desk is done.
 import type { ReactNode } from 'react';
 import { navigateTo } from '@devvit/web/client';
 import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
-import type { InitResponse, PlayerRecord, ResultPayload } from '../shared/api';
-import { careerOf } from '../shared/career';
+import type { InitResponse, ResultPayload } from '../shared/api';
 import { rowsOf } from '../shared/engine';
-import { C, DeskScene } from './art';
-import { deskName, deskTitle, PITCH, untilNext } from './copy';
-import { Sign } from './Sign';
+import { C, Cup, DeskScene } from './art';
+import { deskName, deskTitle, PITCH, untilNext, word } from './copy';
 
 /**
  * How a desk stands, at a glance: a tick when it was left spotless, a cross when the cat won, otherwise a small
@@ -66,7 +65,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Chevron() {
+export function Chevron() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={C.ink} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 opacity-70">
       <path d="M6 3.2l4.8 4.8L6 12.8" />
@@ -74,114 +73,193 @@ function Chevron() {
   );
 }
 
+/** The logo: the word standing in the coffee that runs out of a mug knocked on its side. */
+export function Logo() {
+  return (
+    <svg viewBox="-14 0 314 112" className="block h-auto w-full" role="img" aria-label="Spill">
+      <defs>
+        <filter id="logo-goo" x="-5%" y="-20%" width="110%" height="140%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
+          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
+        </filter>
+      </defs>
+      <g filter="url(#logo-goo)">
+        <rect x="52" y="60" width="62" height="32" rx="16" fill={C.coffee} />
+        <rect x="92" y="74" width="190" height="28" rx="14" fill={C.coffee} />
+        <rect x="122" y="88" width="44" height="18" rx="9" fill={C.coffee} />
+        <rect x="206" y="90" width="50" height="16" rx="8" fill={C.coffee} />
+        <circle cx="146" cy="104" r="5.5" fill={C.coffee} />
+        <circle cx="66" cy="40" r="4" fill={C.coffee} />
+        <circle cx="80" cy="33" r="3" fill={C.coffee} />
+      </g>
+      <g opacity="0.85">
+        <rect x="108" y="80" width="34" height="7" rx="3.5" fill={C.coffeeHi} />
+        <rect x="222" y="83" width="26" height="6" rx="3" fill={C.coffeeHi} />
+      </g>
+      <Cup x={-16} y={8} deg={-6} />
+      <text
+        x="98"
+        y="84"
+        className="display"
+        fontSize="78"
+        textLength="176"
+        lengthAdjust="spacing"
+        fill={C.ink}
+        stroke={C.cream}
+        strokeWidth="9"
+        strokeLinejoin="round"
+        paintOrder="stroke"
+      >
+        Spill
+      </text>
+    </svg>
+  );
+}
+
+type DeskState = 'locked' | 'fresh' | 'going' | 'spotless' | 'lost' | 'practised';
+
+const STATE_WORDS: Record<DeskState, string> = {
+  locked: 'opens after the desk before',
+  fresh: 'not played yet',
+  going: 'spills left',
+  spotless: 'spotless',
+  lost: 'the cat won',
+  practised: 'practised',
+};
+
+/** One of the day's desks in the row on the home screen: as long as the real one, with how it went in its corner. */
+function MiniDesk({ rows, state, next }: { rows: number; state: DeskState; next: boolean }) {
+  const w = 32;
+  const h = Math.round((w * rows) / 7);
+  const locked = state === 'locked';
+  const cx = w - 1;
+  const cy = h - 1;
+  return (
+    <svg
+      width={w + 14}
+      height={h + 14}
+      viewBox={`-7 -6 ${w + 14} ${h + 14}`}
+      aria-hidden="true"
+      className={`block${next ? ' mini-next' : ''}`}
+      style={locked ? { opacity: 0.45 } : undefined}
+    >
+      <rect x="0" y="3" width={w} height={h} rx="7" fill={C.edge} />
+      <rect x="0" y="0" width={w} height={h} rx="7" fill={C.oak} stroke={next || locked ? C.ink : 'none'} strokeWidth="2.4" strokeDasharray={locked ? '3.5 3' : undefined} />
+      <circle cx={w / 2} cy="9" r={state === 'going' || state === 'lost' ? 7 : 4.5} fill={C.coffee} />
+      {(state === 'spotless' || state === 'practised') && (
+        <g>
+          <circle cx={cx} cy={cy} r="8.5" fill={state === 'spotless' ? C.saved : C.napkin} stroke={state === 'spotless' ? C.napkin : C.ink} strokeWidth="2" />
+          <path d={`M${cx - 4} ${cy + 0.2}l2.8 2.8 5-5.6`} fill="none" stroke={state === 'spotless' ? C.napkin : C.ink} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+      {state === 'lost' && (
+        <g>
+          <circle cx={cx} cy={cy} r="8.5" fill={C.lost} stroke={C.napkin} strokeWidth="2" />
+          <path d={`M${cx - 3.2} ${cy - 3.2}l6.4 6.4M${cx + 3.2} ${cy - 3.2}l-6.4 6.4`} fill="none" stroke={C.napkin} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function Home(props: {
   init: InitResponse;
   results: (ResultPayload | null)[];
   /** Desks finished in practice this visit: how a logged-out player opens the next desk. */
   tried: boolean[];
   isOpen: (i: number) => boolean;
-  record: PlayerRecord | null;
   /** The sound button, top right as on every desk. */
   corner: ReactNode;
-  onDesk: (i: number) => void;
-  onMore: () => void;
-  onCareer: () => void;
-  /** "Make a desk", or the desk the player made today. Null until the player has played a desk here. */
-  make: { label: string; go: () => void } | null;
+  onPlay: (i: number) => void;
+  onResults: () => void;
   onLogin: () => void;
 }) {
   const { init, results, tried, isOpen } = props;
   const levels = init.levels;
+  const many = levels.length > 1;
   const daily = init.kind === 'daily';
   const todayPost = init.todayPost;
+  const isToday = daily && init.day >= init.today;
 
   // The next desk: the first one not finished, or for a logged-out player the first one not practised.
-  const next = init.loggedIn ? levels.findIndex((_, i) => !results[i]?.hunt.done) : levels.findIndex((_, i) => !tried[i]);
-  const isToday = daily && init.day >= init.today;
-  // The big button always plays something: the next desk here, then today's desks or more desks.
+  const done = (i: number) => (init.loggedIn ? Boolean(results[i]?.hunt.done) : Boolean(tried[i]));
+  const next = levels.findIndex((_, i) => !done(i));
+  const played = init.loggedIn && results.some(Boolean);
+  // One button: it plays the next desk, and once every desk is done it shows the results.
   // A logged-out player who has practised them all is asked to log in instead.
-  const primary: 'desk' | 'login' | 'today' | 'more' = next !== -1 ? 'desk' : !init.loggedIn ? 'login' : todayPost ? 'today' : 'more';
-  const label =
-    primary === 'desk'
-      ? daily
-        ? `Play ${LEVEL_NAMES[next] ?? 'the next desk'}`
-        : 'Play'
-      : primary === 'login'
-        ? 'Log in to make it count'
-        : primary === 'today'
-          ? "Play today's desks"
-          : 'Play more desks';
+  const primary: 'desk' | 'results' | 'login' = next !== -1 ? 'desk' : init.loggedIn ? 'results' : 'login';
+  const label = primary === 'desk' ? 'Play' : primary === 'results' ? 'See your results' : 'Log in to make it count';
   const go = () => {
-    if (primary === 'desk') props.onDesk(next);
-    else if (primary === 'login') props.onLogin();
-    else if (primary === 'today' && todayPost) navigateTo(todayPost);
-    else props.onMore();
+    if (primary === 'desk') props.onPlay(next);
+    else if (primary === 'results') props.onResults();
+    else props.onLogin();
   };
 
-  const line = (i: number): string => {
+  const state = (i: number): DeskState => {
     const r = results[i];
-    if (!isOpen(i)) return `Opens after ${daily ? (LEVEL_NAMES[i - 1] ?? 'the desk before') : 'the desk before'}`;
-    if (r) {
-      const h = r.hunt;
-      if (h.solvedAt) return h.solvedAt === 1 ? 'Spotless on the first spill' : `Spotless in ${h.solvedAt} spills`;
-      if (h.done) return 'The cat won';
-      const left = MAX_SPILLS - h.spills;
-      return `${left} ${left === 1 ? 'spill' : 'spills'} left`;
-    }
-    if (!init.loggedIn && tried[i]) return 'Practised';
-    const d = levels[i]!.desk;
-    return `${d.napkins} napkins, ${d.steps} steps`;
+    if (r?.hunt.done) return r.hunt.solvedAt ? 'spotless' : 'lost';
+    if (r) return 'going';
+    if (!init.loggedIn && tried[i]) return 'practised';
+    return isOpen(i) ? 'fresh' : 'locked';
   };
 
-  const links: { label: string; go: () => void; aria?: string }[] = [];
-  if (init.loggedIn && props.record) links.push({ label: 'Your career', go: props.onCareer, aria: `Your career: ${careerOf(props.record.points).title}` });
-  if (primary !== 'more') links.push({ label: 'More desks', go: props.onMore });
-  if (props.make) links.push(props.make);
-  if (todayPost && primary !== 'today') links.push({ label: `Today's desks: day ${init.today}`, go: () => navigateTo(todayPost) });
-  if (!init.loggedIn && primary !== 'login') links.push({ label: 'Log in to make it count', go: props.onLogin });
+  // One line under the desks: what the button leads to, or how the day went.
+  let caption: string;
+  if (primary === 'desk') {
+    const r = results[next];
+    const name = many ? (LEVEL_NAMES[next] ?? 'the next desk') : 'this desk';
+    if (r) {
+      const left = MAX_SPILLS - r.hunt.spills;
+      caption = `${cap(word(left))} ${left === 1 ? 'spill' : 'spills'} left on ${name}.`;
+    } else if (next === 0) caption = many ? 'Three desks, each bigger than the last.' : 'Made by a player. Four napkins, six steps.';
+    else caption = `Next: ${name}.`;
+  } else if (primary === 'results') {
+    const solved = results.filter((r) => r?.hunt.solvedAt).length;
+    caption = !many ? (solved ? 'Spotless.' : 'The cat won.') : solved === levels.length ? 'A spotless day.' : solved === 0 ? 'The cat won all three.' : `${solved} of ${levels.length} spotless.`;
+    if (isToday) caption += ` Next desks in ${untilNext()}.`;
+  } else caption = many ? 'All three practised.' : 'Practised.';
+
+  const links: { label: string; go: () => void }[] = [];
+  if (primary === 'desk' && played) links.push({ label: 'See your results', go: props.onResults });
+  if (!init.loggedIn) links.push(primary === 'login' ? { label: 'Practise again', go: () => props.onPlay(0) } : { label: 'Log in to make it count', go: props.onLogin });
+  if (todayPost) links.push({ label: `Today's desks: day ${init.today}`, go: () => navigateTo(todayPost) });
 
   return (
     // It never needs to scroll on a phone; if a large text setting makes it too tall, it scrolls rather than hide the button.
     <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col overflow-y-auto px-4 pb-2 pt-3">
       <header className="flex shrink-0 items-center justify-between gap-2">
-        <h1 className="display text-[30px] leading-none">Spill</h1>
+        <p className="display min-w-0 truncate text-[16px] leading-tight opacity-85">{deskTitle(init)}</p>
         {props.corner}
       </header>
-      <p className="display mt-1 shrink-0 truncate text-[18px] leading-tight opacity-85">{deskTitle(init)}</p>
-      {/* The picture and its caption stay together in the room left over; on a short screen the picture shrinks first. */}
-      <div className="mt-2 flex min-h-0 flex-1 flex-col justify-center">
-        <div className="aspect-[460/214] min-h-0 w-full shrink">
-          <DeskScene />
+      {/* The hero: the logo, the scene, the pitch. On a short screen the scene shrinks first. */}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center">
+        <h1 className="hero-logo shrink-0">
+          <Logo />
+        </h1>
+        <div className="mt-2 aspect-[460/214] min-h-0 w-full shrink">
+          <DeskScene alive />
         </div>
-        <p className="home-pitch mt-2 shrink-0 text-[16px] leading-snug">{PITCH}</p>
+        <p className="mt-3 max-w-[23em] shrink-0 text-center text-[17px] leading-snug">{PITCH}</p>
       </div>
-      <div className="mt-2 shrink-0">
-        <Sign days={init.sign.daysSince} compact />
-      </div>
-      <ol className="home-list mt-3 shrink-0" aria-label="The desks of this post">
-        {levels.map((l, i) => {
-          const open = isOpen(i);
-          return (
+      {many && (
+        <ol className="mt-4 flex shrink-0 items-end justify-center gap-3" aria-label="The desks of this post">
+          {levels.map((l, i) => (
             <li key={l.desk.id}>
-              <button type="button" className="home-desk" disabled={!open} onClick={() => props.onDesk(i)} aria-label={`${deskName(init, i)}: ${line(i)}`}>
-                <DeskMark result={results[i] ?? null} rows={rowsOf(l.desk.grid)} open={open} />
-                <span className="min-w-0 flex-1">
-                  <span className="display block truncate text-[17px] leading-tight">{deskName(init, i)}</span>
-                  <span className="block truncate text-[13.5px] leading-snug opacity-80">{line(i)}</span>
-                </span>
-                {open && <Chevron />}
-              </button>
+              <MiniDesk rows={rowsOf(l.desk.grid)} state={state(i)} next={primary === 'desk' && i === next} />
+              <span className="sr-only">{`${deskName(init, i)}: ${STATE_WORDS[state(i)]}`}</span>
             </li>
-          );
-        })}
-      </ol>
-      {primary === 'more' && isToday && <p className="mt-2 shrink-0 text-center text-[14px] leading-snug opacity-85">Next desks in {untilNext()}.</p>}
-      <button className="btn btn-primary mt-3 w-full shrink-0 text-[19px]" style={{ minHeight: 54 }} onClick={go}>
+          ))}
+        </ol>
+      )}
+      <p className="mt-1.5 shrink-0 text-center text-[14.5px] leading-snug opacity-85">{caption}</p>
+      <button className="btn btn-primary mt-3 w-full shrink-0 text-[20px]" style={{ minHeight: 58 }} onClick={go}>
         {label}
       </button>
-      <nav className="mt-1 flex shrink-0 flex-wrap justify-center gap-x-5" aria-label="More from Spill">
+      <nav className="mt-1 flex min-h-[44px] shrink-0 flex-wrap justify-center gap-x-5" aria-label="More from Spill">
         {links.map((l) => (
-          <button key={l.label} className="btn-quiet text-[14.5px]" onClick={l.go} aria-label={l.aria}>
+          <button key={l.label} className="btn-quiet text-[14.5px]" onClick={l.go}>
             {l.label}
           </button>
         ))}

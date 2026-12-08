@@ -18,6 +18,7 @@ import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
 import { Home, HomeButton } from './Home';
 import { More } from './More';
+import { Report } from './Report';
 import { Sign } from './Sign';
 import { sound } from './sound';
 
@@ -53,7 +54,7 @@ const board3d: Promise<boolean> = webgl()
   : Promise.resolve(false);
 const within = (ms: number) => new Promise<boolean>((r) => setTimeout(() => r(false), ms));
 
-type Phase = 'loading' | 'error' | 'home' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more' | 'career';
+type Phase = 'loading' | 'error' | 'home' | 'report' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more' | 'career';
 type View = 'card' | 'heat' | 'perfect';
 
 function toast(text: string) {
@@ -153,7 +154,7 @@ export const App = () => {
   const [sharing, setSharing] = useState(false);
   const [use3D, setUse3D] = useState(false);
   /** Where More desks, the career page and the desk editor go back to: the screen they were opened from. */
-  const [backTo, setBackTo] = useState<'home' | 'result'>('home');
+  const [backTo, setBackTo] = useState<'home' | 'report' | 'result'>('home');
   const busy = useRef(false);
   const timers = useRef<number[]>([]);
 
@@ -196,12 +197,13 @@ export const App = () => {
     [clearTimers]
   );
 
-  // The game opens on the home screen. Its big button leads to the first desk the player has not finished.
+  // The game opens on the home screen, whose button plays the first desk not finished. A player who has
+  // finished every desk here opens on the results instead, as a daily game does for someone back for more.
   const applyInit = useCallback((data: InitResponse) => {
     setInit(data);
     setResults(data.levels.map((l) => l.result));
     setRecord(data.record);
-    setPhase('home');
+    setPhase(data.loggedIn && data.levels.every((l) => l.result?.hunt.done) ? 'report' : 'home');
     sound.mood('calm');
   }, []);
 
@@ -275,13 +277,13 @@ export const App = () => {
 
   /** Back from More desks, the career page or the desk editor, to the screen it was opened from. */
   const goBack = () => {
-    if (backTo === 'home') sound.mood('calm');
+    if (backTo !== 'result') sound.mood('calm');
     setPhase(backTo);
   };
   /** Opens one of those pages, remembering the way back. */
   const openPage = (p: 'more' | 'career' | 'edit') => {
     sound.play('tap');
-    if (phase === 'home' || phase === 'result') setBackTo(phase);
+    if (phase === 'home' || phase === 'report' || phase === 'result') setBackTo(phase);
     setPhase(p);
   };
 
@@ -315,30 +317,40 @@ export const App = () => {
     sound.play('tap');
     openLevel(i, results[i] ?? null, levels[i]!.desk);
   };
-  /** Back to the home screen from a desk, at any moment but the spill. */
+  /** Where the game opens: the results once every desk here is done (logged in), else the home screen. */
+  const landing: 'home' | 'report' = init.loggedIn && results.every((r) => r?.hunt.done) ? 'report' : 'home';
+  /** Home from a desk, at any moment but the spill: to where the game opens. */
   const goHome = () => {
     if (phase === 'spill' || busy.current) return;
     sound.play('tap');
     clearTimers();
     setView('card');
-    setPhase('home');
+    setPhase(landing);
     sound.mood('calm');
+  };
+  const showReport = () => {
+    sound.play('tap');
+    setPhase('report');
   };
 
   if (phase === 'home') {
+    return <Home init={init} results={results} tried={tried} isOpen={isOpen} corner={<SoundButton />} onPlay={enterDesk} onResults={showReport} onLogin={login} />;
+  }
+  if (phase === 'report') {
     return (
-      <Home
+      <Report
         init={init}
         results={results}
-        tried={tried}
         isOpen={isOpen}
         record={record}
-        corner={<SoundButton />}
+        onBack={() => {
+          sound.play('tap');
+          setPhase('home');
+        }}
         onDesk={enterDesk}
         onMore={() => openPage('more')}
         onCareer={() => openPage('career')}
         make={makeLabel ? { label: makeLabel, go: () => openPage('edit') } : null}
-        onLogin={login}
       />
     );
   }

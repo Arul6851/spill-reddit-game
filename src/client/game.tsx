@@ -2,7 +2,7 @@ import './index.css';
 
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { showLoginPrompt, showToast } from '@devvit/web/client';
+import { navigateTo, showLoginPrompt, showToast } from '@devvit/web/client';
 import { betterThanPercent, POINTS, rowsOf, simulate } from '../shared/engine';
 import type { Outcome } from '../shared/engine';
 import { ITEM_ORDER, LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
@@ -293,11 +293,21 @@ export const App = () => {
 
   // Making a desk is for logged-in players who have played a desk here. "Your desk" is the first desk of the day, so a desk the player made is "the desk you made".
   const makeLabel = init.loggedIn && results.some(Boolean) ? (init.madeToday ? 'The desk you made' : 'Make a desk') : null;
+  // Once today's desk is made, the link opens its post: the editor only knows the post's link, not the desk.
+  const madeUrl = init.madeToday;
+  const showMade = () => {
+    if (!madeUrl) return;
+    try {
+      navigateTo(madeUrl);
+    } catch {
+      window.open(madeUrl, '_blank');
+    }
+  };
   if (phase === 'career' && record) {
     return <CareerPage record={record} results={results} daily={init.kind === 'daily'} onBack={goBack} />;
   }
   if (phase === 'more') {
-    return <More onBack={goBack} makeLabel={makeLabel} onMake={() => setPhase('edit')} />;
+    return <More onBack={goBack} makeLabel={makeLabel} onMake={() => (madeUrl ? showMade() : setPhase('edit'))} />;
   }
 
   const levels = init.levels;
@@ -350,7 +360,7 @@ export const App = () => {
         onDesk={enterDesk}
         onMore={() => openPage('more')}
         onCareer={() => openPage('career')}
-        make={makeLabel ? { label: makeLabel, go: () => openPage('edit') } : null}
+        make={makeLabel ? { label: makeLabel, go: () => (madeUrl ? showMade() : openPage('edit')) } : null}
       />
     );
   }
@@ -662,7 +672,7 @@ export const App = () => {
             onHome={goHome}
             sharing={sharing}
             makeLabel={makeLabel}
-            onMake={() => openPage('edit')}
+            onMake={() => (madeUrl ? showMade() : openPage('edit'))}
             onMore={() => openPage('more')}
             onHeat={() => {
               sound.play('tap');

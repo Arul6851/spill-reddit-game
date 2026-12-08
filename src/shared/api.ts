@@ -21,6 +21,10 @@ export type PlayerRecord = {
   bestStreak: number;
   /** Average "better than" percent over every scored attempt. */
   avgBetterThan: number;
+  /** Desks left spotless, on any spill. */
+  spotless: number;
+  /** Career points from daily desks: see shared/career.ts. */
+  points: number;
 };
 
 export type TodayStats = {
@@ -75,6 +79,8 @@ export type ResultPayload = {
   };
   today: TodayStats;
   hunt: Hunt;
+  /** Career points the spill behind this payload earned. Zero when the result is only being loaded. */
+  gained: number;
   /** heat[tile] = napkins placed on that tile by every player's first spill. Empty until the hunt is done. */
   heat: number[];
   /** One layout that saves everything. Empty until the hunt is done. */

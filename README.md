@@ -56,7 +56,8 @@ When a desk is spotless or your six spills are used:
 
 None of the hints (where everyone put napkins, the perfect save) is shown while you still have spills left.
 - **More desks**: the desks players have made and the daily posts of the last week, each with how many have played it.
-- Your streak of daily desks shows as your flair in the subreddit, for example `4-day streak`.
+- **Your career**: every daily desk earns a point for playing it and up to six more for leaving it spotless (six on the first spill, one on the sixth). Points earn promotions, from unpaid intern to chief napkin officer.
+- Your title and your streak of daily desks show as your flair in the subreddit, for example `Napkin associate, 4-day streak`.
 
 ## Sound
 

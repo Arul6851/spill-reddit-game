@@ -5,6 +5,7 @@ import { getPost, loadInit, loadMore, makeCommunityDesk, markShared, resultsComm
 import { ensurePinnedComment } from '../core/daily';
 import { dayNumber } from '../core/desk';
 import { dayOffset, redditApi, setStreakFlair } from '../core/platform';
+import { careerOf } from '../../shared/career';
 
 export const api = new Hono();
 
@@ -53,8 +54,11 @@ api.post('/submit', async (c) => {
   try {
     const out = await submitAttempt(redis, { postId, userId, napkins: body.napkins, level: body.level, now: Date.now(), offset: await dayOffset() });
     if ('error' in out) return c.json<SubmitResponse>({ type: 'error', message: out.error }, 400);
-    // The result card waits for this response, so the flair gets 1.5 s at most.
-    if (out.record.streak >= 1) await Promise.race([setStreakFlair(out.record.streak), new Promise((r) => setTimeout(r, 1500))]);
+    // A spill that earned points may have changed the streak or the job title, and both are in the flair.
+    // The card waits for this response, so the flair gets 1.5 s at most.
+    if (out.gained > 0 && out.record.streak >= 1) {
+      await Promise.race([setStreakFlair(out.record.streak, careerOf(out.record.points).title), new Promise((r) => setTimeout(r, 1500))]);
+    }
     return c.json<SubmitResponse>({ type: 'result', result: out });
   } catch (error) {
     console.error(`[spill] submit failed for ${postId}`, error);

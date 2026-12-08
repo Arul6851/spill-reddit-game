@@ -249,8 +249,9 @@ void test('a player desk is checked, posted once a day and plays like any other'
   assert.equal(res.outcome.score, 11);
   assert.equal(res.rarity.bestCount, 7);
   assert.equal(res.rarity.total, 40920);
-  // A player desk never moves the streak.
+  // A player desk never moves the streak, and earns no career points.
   assert.equal(res.record.streak, 0);
+  assert.deepEqual([res.gained, res.record.points, res.record.spotless], [0, 0, 1]);
 });
 
 void test('a daily post holds three desks that open in order', async () => {
@@ -336,6 +337,8 @@ void test('the hunt: six spills at most to find the perfect save, and the answer
   const first = await submitAttempt(store, { ...at, napkins: [], now: DAY1 });
   assert.ok(!('error' in first));
   assert.deepEqual({ ...first.hunt }, { spills: 1, solvedAt: null, done: false, rows: [''], ms: null, finished: 0, rank: 0, beatPercent: 0 });
+  // One career point for playing a daily desk.
+  assert.deepEqual([first.gained, first.record.points, first.record.spotless], [1, 1, 0]);
   // No hints while the hunt is on: not the perfect save, not where everyone put napkins.
   assert.deepEqual(first.bestLayout, []);
   assert.deepEqual(first.heat, []);
@@ -352,16 +355,20 @@ void test('the hunt: six spills at most to find the perfect save, and the answer
   assert.equal(second.outcome.score, 0);
   assert.equal(second.today.players, 1);
   assert.equal(second.record.plays, 1);
+  assert.deepEqual([second.gained, second.record.points], [0, 1]);
 
   const third = await submitAttempt(store, { ...at, napkins: desk1.bestLayout, now: DAY1 + 90_000 });
   assert.ok(!('error' in third));
   assert.deepEqual({ ...third.hunt, rows: third.hunt.rows.slice(-1) }, { spills: 3, solvedAt: 3, done: true, rows: ['LPNC'], ms: 90_000, finished: 1, rank: 1, beatPercent: 0 });
   assert.deepEqual(third.bestLayout, desk1.bestLayout);
   assert.equal(third.heat.length, 49);
+  // Spotless on the third spill is worth four more points.
+  assert.deepEqual([third.gained, third.record.points, third.record.spotless], [4, 5, 1]);
   // Once it is solved, more spills change nothing.
   const fourth = await submitAttempt(store, { ...at, napkins: [], now: DAY1 + 99_000 });
   assert.ok(!('error' in fourth));
   assert.equal(fourth.hunt.spills, 3);
+  assert.deepEqual([fourth.gained, fourth.record.points], [0, 5]);
 
   // Another player uses all six without finding it.
   let last = null;

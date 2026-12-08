@@ -1,5 +1,6 @@
 import { betterThanPercent, checkPlayerDesk, isValidLayout, MAX_SCORE, simulate } from '../../shared/engine.ts';
 import { ITEM_ORDER, LEVEL_NAMES, MAX_SPILLS } from '../../shared/api.ts';
+import { POINTS_FOR_PLAYING, pointsForSpotless } from '../../shared/career.ts';
 import type {
   Hunt,
   InitResponse,
@@ -126,6 +127,8 @@ function toRecord(u: Record<string, string> | undefined, today: number): PlayerR
     streak: alive ? num(u.streak) : 0,
     bestStreak: num(u.bestStreak),
     avgBetterThan: plays ? Math.round(num(u.betterThanSum) / plays) : 0,
+    spotless: num(u.spotless),
+    points: num(u.points),
   };
 }
 
@@ -196,7 +199,7 @@ function huntRank(stats: Record<string, string> | undefined, solvedAt: number | 
 /** What a caller has already read, so a post with three desks does not read it three times. */
 type Known = { stats?: Record<string, string>; sign?: Sign; user?: Record<string, string> | undefined };
 
-async function buildResult(store: Store, desk: Desk, mine: Mine, userId: string, today: number, known: Known = {}): Promise<ResultPayload> {
+async function buildResult(store: Store, desk: Desk, mine: Mine, userId: string, today: number, known: Known = {}, gained = 0): Promise<ResultPayload> {
   const { attempt, shared } = mine;
   const outcome = simulate(desk, attempt.napkins);
   const state = huntState(mine, rowOf(outcome.saved), outcome.score === outcome.maxScore);
@@ -217,11 +220,12 @@ async function buildResult(store: Store, desk: Desk, mine: Mine, userId: string,
     rarity: { betterThan: attempt.betterThan, bestCount: desk.bestCount, total: desk.total },
     today: todayStats(stats, outcome.score),
     hunt: { ...state, ...place },
+    gained,
     heat,
     bestLayout: state.done ? desk.bestLayout : [],
     hist: desk.hist,
     sign,
-    record: toRecord(user, today) ?? { plays: 0, laptopsSaved: 0, perfects: 0, streak: 0, bestStreak: 0, avgBetterThan: 0 },
+    record: toRecord(user, today) ?? { plays: 0, laptopsSaved: 0, perfects: 0, streak: 0, bestStreak: 0, avgBetterThan: 0, spotless: 0, points: 0 },
     shared,
   };
 }
@@ -317,6 +321,9 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
   };
   const attemptKey = keys.attempt(desk.id, input.userId);
   const perfect = outcome.score === outcome.maxScore;
+  // Career points come from daily desks only, so a player cannot farm them on desks made to be easy.
+  const daily = post.kind === 'daily';
+  const userKey = keys.user(input.userId);
   const won = await store.hSetNX(attemptKey, 'data', JSON.stringify(attempt));
   if (!won) {
     // Not the first spill: it is one more try at the perfect save. Only the hunt changes.
@@ -335,8 +342,17 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
           update.ms = String(Math.max(0, input.now - mine.attempt.time));
         }
         await store.hSet(attemptKey, update);
-        if (perfect) await store.hIncrBy(keys.hunt(desk.id), 's' + spills, 1);
-        else if (spills === MAX_SPILLS) await store.hIncrBy(keys.hunt(desk.id), 'x', 1);
+        let gained = 0;
+        if (perfect) {
+          gained = daily ? pointsForSpotless(spills) : 0;
+          await Promise.all([
+            store.hIncrBy(keys.hunt(desk.id), 's' + spills, 1),
+            store.hIncrBy(userKey, 'spotless', 1),
+            gained > 0 ? store.hIncrBy(userKey, 'points', gained) : Promise.resolve(0),
+          ]);
+        } else if (spills === MAX_SPILLS) await store.hIncrBy(keys.hunt(desk.id), 'x', 1);
+        const after = await readAttempt(store, desk.id, input.userId);
+        return buildResult(store, desk, after ?? mine, input.userId, today, {}, gained);
       }
       const after = await readAttempt(store, desk.id, input.userId);
       return buildResult(store, desk, after ?? mine, input.userId, today);
@@ -355,7 +371,9 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
     store.hIncrBy(statsKey, 'played', 1),
     store.hIncrBy(statsKey, 's' + outcome.score, 1),
   ];
-  if (perfect) writes.push(store.hIncrBy(keys.hunt(desk.id), 's1', 1));
+  const gained = daily ? POINTS_FOR_PLAYING + (perfect ? pointsForSpotless(1) : 0) : 0;
+  if (gained > 0) writes.push(store.hIncrBy(userKey, 'points', gained));
+  if (perfect) writes.push(store.hIncrBy(keys.hunt(desk.id), 's1', 1), store.hIncrBy(userKey, 'spotless', 1));
   if (outcome.laptopSaved) writes.push(store.hIncrBy(statsKey, 'laptopSaved', 1));
   if (perfect) writes.push(store.hIncrBy(statsKey, 'perfect', 1));
   for (const t of napkins) writes.push(store.hIncrBy(keys.heat(desk.id), String(t), 1));
@@ -363,7 +381,7 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
   writes.push(updateRecord(store, input.userId, attempt, perfect, post.kind === 'daily' && post.day === today && level === 0 ? today : null));
   await Promise.all(writes);
 
-  return buildResult(store, desk, { attempt, shared: false, raw: { ...firstSpill, data: '' } }, input.userId, today);
+  return buildResult(store, desk, { attempt, shared: false, raw: { ...firstSpill, data: '' } }, input.userId, today, {}, gained);
 }
 
 async function updateRecord(store: Store, userId: string, a: Attempt, perfect: boolean, dailyDay: number | null): Promise<void> {

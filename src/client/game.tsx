@@ -6,13 +6,15 @@ import { showLoginPrompt, showToast } from '@devvit/web/client';
 import { betterThanPercent, POINTS, rowsOf, simulate } from '../shared/engine';
 import type { Outcome } from '../shared/engine';
 import { ITEM_ORDER, LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
-import type { Hunt, InitResponse, LevelInit, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
+import type { Hunt, InitResponse, LevelInit, PlayerRecord, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
+import { careerOf } from '../shared/career';
 import { Board, STEP_MS } from './Board';
 import type { BoardMode } from './Board';
 import { C } from './art';
 import { CatFace, catMood } from './CatFace';
 import type { CatMood } from './CatFace';
 import { dayLine, HINT, headline, huntHeadline, huntLine, levelTitle, rarityLine, TAB_NAMES, took, word } from './copy';
+import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
 import { More } from './More';
 import { Sign } from './Sign';
@@ -50,7 +52,7 @@ const board3d: Promise<boolean> = webgl()
   : Promise.resolve(false);
 const within = (ms: number) => new Promise<boolean>((r) => setTimeout(() => r(false), ms));
 
-type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more';
+type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more' | 'career';
 type View = 'card' | 'heat' | 'perfect';
 
 function toast(text: string) {
@@ -134,6 +136,9 @@ export const App = () => {
   const [results, setResults] = useState<(ResultPayload | null)[]>([]);
   /** Desks finished in practice this visit. Logged-out players open the next desk this way. */
   const [tried, setTried] = useState<boolean[]>([]);
+  /** The player's record as of the last answer from the server, and the points the last spill earned. */
+  const [record, setRecord] = useState<PlayerRecord | null>(null);
+  const [gain, setGain] = useState<{ level: number; gained: number } | null>(null);
   const [napkins, setNapkins] = useState<number[]>([]);
   const [shown, setShown] = useState<Outcome | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -189,6 +194,7 @@ export const App = () => {
       const rs = data.levels.map((l) => l.result);
       setInit(data);
       setResults(rs);
+      setRecord(data.record);
       // Open on the first desk the player has not finished, or on the last one when all are done.
       const next = rs.findIndex((r) => !r || !r.hunt.done);
       const start = next === -1 ? rs.length - 1 : next;
@@ -281,6 +287,9 @@ export const App = () => {
 
   // Making a desk is for logged-in players who have played a desk here.
   const makeLabel = init.loggedIn && results.some(Boolean) ? (init.madeToday ? 'Your desk' : 'Make a desk') : null;
+  if (phase === 'career' && record) {
+    return <CareerPage record={record} results={results} daily={init.kind === 'daily'} onBack={() => setPhase('result')} />;
+  }
   if (phase === 'more') {
     return <More onBack={() => setPhase('result')} makeLabel={makeLabel} onMake={() => setPhase('edit')} />;
   }
@@ -296,7 +305,15 @@ export const App = () => {
   /** Logged in, with spills left on this desk: every spill goes to the server and counts. */
   const hunting = init.loggedIn && !practice && Boolean(result) && !result?.hunt.done;
 
-  const storeResult = (i: number, r: ResultPayload) => setResults((rs) => rs.map((x, k) => (k === i ? r : x)));
+  const storeResult = (i: number, r: ResultPayload) => {
+    setResults((rs) => rs.map((x, k) => (k === i ? r : x)));
+    setRecord(r.record);
+    if (r.gained > 0) {
+      setGain({ level: i, gained: r.gained });
+      // A promotion gets its own chime, after the cat has had its say.
+      if (careerOf(r.record.points).rung > careerOf(r.record.points - r.gained).rung) later(1700, () => sound.play('unlock'));
+    }
+  };
 
   function showOfficial(r: ResultPayload) {
     clearTimers();
@@ -573,6 +590,11 @@ export const App = () => {
             isToday={isToday}
             napkinsPerDesk={desk.napkins}
             dayTotal={dayLine(results)}
+            career={record ? { total: record.points, gained: gain?.level === level ? gain.gained : 0 } : null}
+            onCareer={() => {
+              sound.play('tap');
+              setPhase('career');
+            }}
             next={next}
             sharing={sharing}
             makeLabel={makeLabel}
@@ -813,6 +835,9 @@ function ResultCard(props: {
   napkinsPerDesk: number;
   /** The day's score over every desk played, once there is more than one. */
   dayTotal: string | null;
+  /** The player's career points, and those the spill that finished this desk earned. */
+  career: { total: number; gained: number } | null;
+  onCareer: () => void;
   /** The next desk of the day, while the player has not scored it. */
   next: Next;
   sharing: boolean;
@@ -854,14 +879,14 @@ function ResultCard(props: {
               compact
             />
           </div>
-          <dl className="mt-2.5 grid grid-cols-3 text-center">
-            <Stat value={String(r.record.streak)} label="day streak" />
-            <Stat value={String(r.record.laptopsSaved)} label={r.record.laptopsSaved === 1 ? 'laptop saved' : 'laptops saved'} />
-            <Stat value={`${r.record.avgBetterThan}%`} label="average rarity" />
-          </dl>
         </>
       ) : (
         props.dayTotal && <p className="display mt-2 text-[16px] leading-snug">{props.dayTotal}</p>
+      )}
+      {props.career && (
+        <div className="mt-2.5">
+          <CareerStrip total={props.career.total} gained={props.career.gained} onOpen={props.onCareer} />
+        </div>
       )}
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         <button className="btn btn-secondary btn-card" onClick={props.onHeat}>
@@ -903,16 +928,6 @@ function ResultCard(props: {
       </div>
       {!r.shared && <p className="text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under the pinned results comment.</p>}
     </section>
-  );
-}
-
-function Stat({ value, label }: { value: string; label: string }) {
-  return (
-    <div>
-      <dt className="sr-only">{label}</dt>
-      <dd className="display text-[21px] leading-none">{value}</dd>
-      <dd className="mt-0.5 text-[12.5px] leading-tight opacity-75">{label}</dd>
-    </div>
   );
 }
 

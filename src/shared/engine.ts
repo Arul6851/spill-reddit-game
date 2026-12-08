@@ -232,7 +232,10 @@ function joinWords(words: string[]): string {
 
 export type DeskCheck =
   | { ok: true; puzzle: Puzzle; solution: Solution }
-  | { ok: false; reason: string; best?: number };
+  | { ok: false; reason: string; best?: number; stage: DeskStage };
+
+/** The rules a player desk passes in order, so the editor can tick off each one: the cup, the four things, the coffee reaching them, the best save. */
+export type DeskStage = 'cup' | 'items' | 'reach' | 'best';
 
 /**
  * Checks a player-made grid: the pieces are all there once, the coffee reaches
@@ -240,14 +243,14 @@ export type DeskCheck =
  * `PLAYER_DESK.minBest`. Runs `solve`, so call it after edits settle, not per frame.
  */
 export function checkPlayerDesk(grid: unknown): DeskCheck {
-  if (typeof grid !== 'string' || grid.length !== TILES) return { ok: false, reason: 'That desk is not 7 by 7.' };
-  if (!/^[.BLPNC~]+$/.test(grid)) return { ok: false, reason: 'Only books, the cup and the four things go on the desk.' };
+  if (typeof grid !== 'string' || grid.length !== TILES) return { ok: false, reason: 'That desk is not 7 by 7.', stage: 'cup' };
+  if (!/^[.BLPNC~]+$/.test(grid)) return { ok: false, reason: 'Only books, the cup and the four things go on the desk.', stage: 'cup' };
   const count = (ch: string) => grid.split(ch).length - 1;
 
   const puddle: number[] = [];
   for (let t = 0; t < TILES; t++) if (grid[t] === '~') puddle.push(t);
-  if (puddle.length === 0) return { ok: false, reason: 'Place the cup.' };
-  if (puddle.length > PLAYER_DESK.maxPuddle) return { ok: false, reason: `One cup spills on ${PLAYER_DESK.maxPuddle} tiles at most.` };
+  if (puddle.length === 0) return { ok: false, reason: 'Place the cup.', stage: 'cup' };
+  if (puddle.length > PLAYER_DESK.maxPuddle) return { ok: false, reason: `One cup spills on ${PLAYER_DESK.maxPuddle} tiles at most.`, stage: 'cup' };
   // The puddle is one piece: every coffee tile touches another one.
   const seen = new Set<number>([puddle[0]]);
   const todo = [puddle[0]];
@@ -261,24 +264,24 @@ export function checkPlayerDesk(grid: unknown): DeskCheck {
       }
     }
   }
-  if (seen.size !== puddle.length) return { ok: false, reason: 'Keep the coffee in one puddle.' };
+  if (seen.size !== puddle.length) return { ok: false, reason: 'Keep the coffee in one puddle.', stage: 'cup' };
 
   const missing = ['L', 'P', 'N', 'C'].filter((ch) => count(ch) === 0).map((ch) => `the ${ITEM_WORDS[ch]}`);
-  if (missing.length) return { ok: false, reason: `Place ${joinWords(missing)}.` };
+  if (missing.length) return { ok: false, reason: `Place ${joinWords(missing)}.`, stage: 'items' };
   const l = grid.indexOf('L');
-  if (count('L') !== 2 || grid[l + 1] !== 'L' || l % W === W - 1) return { ok: false, reason: 'The laptop takes two tiles side by side.' };
-  if (count('P') !== 1 || count('N') !== 1 || count('C') !== 1) return { ok: false, reason: 'One phone, one notebook and one cookie.' };
-  if (count('B') > PLAYER_DESK.maxBooks) return { ok: false, reason: `${PLAYER_DESK.maxBooks} books at most.` };
+  if (count('L') !== 2 || grid[l + 1] !== 'L' || l % W === W - 1) return { ok: false, reason: 'The laptop takes two tiles side by side.', stage: 'items' };
+  if (count('P') !== 1 || count('N') !== 1 || count('C') !== 1) return { ok: false, reason: 'One phone, one notebook and one cookie.', stage: 'items' };
+  if (count('B') > PLAYER_DESK.maxBooks) return { ok: false, reason: `${PLAYER_DESK.maxBooks} books at most.`, stage: 'items' };
 
   const puzzle: Puzzle = { grid, steps: PLAYER_DESK.steps, napkins: PLAYER_DESK.napkins };
-  if (freeTiles(puzzle).length < PLAYER_DESK.napkins) return { ok: false, reason: 'Leave room for four napkins.' };
+  if (freeTiles(puzzle).length < PLAYER_DESK.napkins) return { ok: false, reason: 'Leave room for four napkins.', stage: 'items' };
   const dry = simulate(puzzle, []).saved;
   if (dry.length) {
-    return { ok: false, reason: `With no napkins, the coffee must reach everything. It never gets to ${joinWords(dry.map((ch) => `the ${ITEM_WORDS[ch]}`))}.` };
+    return { ok: false, reason: `With no napkins, the coffee must reach everything in six steps. It never gets to ${joinWords(dry.map((ch) => `the ${ITEM_WORDS[ch]}`))}.`, stage: 'reach' };
   }
   const solution = solve(puzzle);
   if (solution.best < PLAYER_DESK.minBest) {
-    return { ok: false, reason: `The best four napkins save ${solution.best} of ${MAX_SCORE}. Make ${PLAYER_DESK.minBest} or more possible.`, best: solution.best };
+    return { ok: false, reason: `The best four napkins save ${solution.best} of ${MAX_SCORE}. Make ${PLAYER_DESK.minBest} or more possible.`, best: solution.best, stage: 'best' };
   }
   return { ok: true, puzzle, solution };
 }

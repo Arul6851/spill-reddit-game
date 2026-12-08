@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
 import type { InitResponse } from '../shared/api';
-import { DeskScene } from './art';
+import { DeskScene, Logo } from './art';
 import { deskTitle, PITCH, untilNext, word } from './copy';
 import { Sign } from './Sign';
 
@@ -78,15 +78,16 @@ export const Splash = () => {
 
   return (
     <div className="mx-auto flex h-full min-h-[100dvh] max-w-[460px] flex-col px-4 pb-4 pt-3">
-      <div className="h-[30%] min-h-[118px] shrink-0">
+      {/* The same title as the game's home screen: the logo, the day, the scene and the pitch. */}
+      <h1 className="mx-auto w-[min(100%,230px)] shrink-0">
+        <Logo />
+      </h1>
+      <p className="display min-h-[20px] shrink-0 truncate text-center text-[16px] leading-tight opacity-85">{data ? deskTitle(data) : ''}</p>
+      <div className="mt-2 min-h-[90px] flex-1">
         <DeskScene />
       </div>
-      <div className="mt-2.5 flex items-baseline justify-between gap-3">
-        <h1 className="display text-[30px] leading-none">Spill</h1>
-        <p className="display min-h-[22px] truncate text-[17px] leading-none opacity-85">{data ? deskTitle(data) : ''}</p>
-      </div>
-      <p className="mt-2 text-[16px] leading-snug">{PITCH}</p>
-      <div className="mt-3">
+      <p className="mt-2 shrink-0 text-center text-[15.5px] leading-snug">{PITCH}</p>
+      <div className="mt-2.5 shrink-0">
         <Sign days={data ? data.sign.daysSince : null} compact />
       </div>
       {data?.todayPost && (
@@ -94,7 +95,7 @@ export const Splash = () => {
           Today's desks: day {data.today}
         </button>
       )}
-      <div className="mt-auto pt-3">
+      <div className="shrink-0 pt-3">
         <button className="btn btn-primary w-full text-[20px]" style={{ minHeight: 54 }} onClick={open}>
           {label}
         </button>

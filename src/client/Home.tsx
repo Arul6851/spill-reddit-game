@@ -5,7 +5,7 @@ import { navigateTo } from '@devvit/web/client';
 import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
 import type { InitResponse, ResultPayload } from '../shared/api';
 import { rowsOf } from '../shared/engine';
-import { C, Cup, DeskScene } from './art';
+import { C, DeskScene, Logo } from './art';
 import { deskName, deskTitle, PITCH, untilNext, word } from './copy';
 
 /**
@@ -69,49 +69,6 @@ export function Chevron() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={C.ink} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 opacity-70">
       <path d="M6 3.2l4.8 4.8L6 12.8" />
-    </svg>
-  );
-}
-
-/** The logo: the word standing in the coffee that runs out of a mug knocked on its side. */
-export function Logo() {
-  return (
-    <svg viewBox="-14 0 314 112" className="block h-auto w-full" role="img" aria-label="Spill">
-      <defs>
-        <filter id="logo-goo" x="-5%" y="-20%" width="110%" height="140%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur" />
-          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
-        </filter>
-      </defs>
-      <g filter="url(#logo-goo)">
-        <rect x="52" y="60" width="62" height="32" rx="16" fill={C.coffee} />
-        <rect x="92" y="74" width="190" height="28" rx="14" fill={C.coffee} />
-        <rect x="122" y="88" width="44" height="18" rx="9" fill={C.coffee} />
-        <rect x="206" y="90" width="50" height="16" rx="8" fill={C.coffee} />
-        <circle cx="146" cy="104" r="5.5" fill={C.coffee} />
-        <circle cx="66" cy="40" r="4" fill={C.coffee} />
-        <circle cx="80" cy="33" r="3" fill={C.coffee} />
-      </g>
-      <g opacity="0.85">
-        <rect x="108" y="80" width="34" height="7" rx="3.5" fill={C.coffeeHi} />
-        <rect x="222" y="83" width="26" height="6" rx="3" fill={C.coffeeHi} />
-      </g>
-      <Cup x={-16} y={8} deg={-6} />
-      <text
-        x="98"
-        y="84"
-        className="display"
-        fontSize="78"
-        textLength="176"
-        lengthAdjust="spacing"
-        fill={C.ink}
-        stroke={C.cream}
-        strokeWidth="9"
-        strokeLinejoin="round"
-        paintOrder="stroke"
-      >
-        Spill
-      </text>
     </svg>
   );
 }

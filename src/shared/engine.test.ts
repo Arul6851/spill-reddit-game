@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { betterThanPercent, checkPlayerDesk, isValidLayout, rowsOf, simulate, solve } from './engine.ts';
 import type { Puzzle } from './engine.ts';
+import { SAMPLE_DESKS } from './samples.ts';
 
 const puzzle: Puzzle = {
   grid: '...~~..B..~...N.....C..BB...PB.....BB..LLB.....B.',
@@ -82,4 +83,17 @@ void test('a longer desk plays by the same rules', () => {
   assert.throws(() => simulate({ grid: puzzle.grid + '.', steps: 6, napkins: 4 }, []));
   // The editor still takes the standard desk only.
   assert.equal(checkPlayerDesk(long.grid).ok, false);
+});
+
+void test('the sample desks pass the player desk check, with a spotless save', () => {
+  assert.equal(SAMPLE_DESKS.length, 3);
+  for (const grid of SAMPLE_DESKS) {
+    const check = checkPlayerDesk(grid);
+    assert.ok(check.ok, grid);
+    if (check.ok) assert.equal(check.solution.best, 11, grid);
+  }
+  // A failed check names the rule it broke, so the editor can tick off the ones before it.
+  const empty = checkPlayerDesk('.'.repeat(49));
+  assert.equal(empty.ok, false);
+  if (!empty.ok) assert.equal(empty.stage, 'cup');
 });

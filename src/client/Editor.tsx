@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { navigateTo } from '@devvit/web/client';
 import { checkPlayerDesk, MAX_SCORE, PLAYER_DESK, TILES, W } from '../shared/engine';
-import type { DeskCheck } from '../shared/engine';
+import type { DeskCheck, DeskStage } from '../shared/engine';
+import { SAMPLE_DESKS } from '../shared/samples';
 import type { MakeDeskResponse, PublicDesk } from '../shared/api';
 import { Board } from './Board';
 import { Book, C, Cookie, Cup, Laptop, Notebook, Phone } from './art';
@@ -33,6 +34,35 @@ const TOOLS: { tool: Tool; name: string; hint: string; icon: ReactNode }[] = [
 ];
 
 const EMPTY = '.'.repeat(TILES);
+
+/** The rules a desk must pass, in the order the check tries them, ticked off under the desk as they pass. */
+const RULES: { stage: DeskStage; label: string }[] = [
+  { stage: 'cup', label: 'The cup' },
+  { stage: 'items', label: 'All four things' },
+  { stage: 'reach', label: 'Coffee reaches all' },
+  { stage: 'best', label: 'A save of 8 or more' },
+];
+type RuleState = 'pass' | 'fail' | 'todo';
+
+function RuleMark({ state }: { state: RuleState }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" className="shrink-0">
+      {state === 'pass' && (
+        <>
+          <circle cx="8" cy="8" r="7.5" fill={C.saved} />
+          <path d="M4.6 8.3l2.2 2.2 4.6-4.8" fill="none" stroke={C.napkin} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
+      {state === 'fail' && (
+        <>
+          <circle cx="8" cy="8" r="7.5" fill={C.lost} />
+          <path d="M5.3 5.3l5.4 5.4M10.7 5.3l-5.4 5.4" stroke={C.napkin} strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
+      {state === 'todo' && <circle cx="8" cy="8" r="6.5" fill="none" stroke={C.ink} strokeOpacity="0.35" strokeWidth="2" />}
+    </svg>
+  );
+}
 
 /** Puts `tool` on tile `t`. Items are one of each, so placing one moves it. */
 function place(grid: string, t: number, tool: Tool): string {
@@ -89,6 +119,7 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [postedUrl, setPostedUrl] = useState<string | null>(madeUrl);
+  const [sample, setSample] = useState(0);
 
   // The full check solves every layout, so it waits until the taps settle.
   useEffect(() => {
@@ -99,6 +130,17 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
   const desk: PublicDesk = useMemo(() => ({ id: 'draft', kind: 'plain', grid, steps: PLAYER_DESK.steps, napkins: PLAYER_DESK.napkins }), [grid]);
   const current = checked && checked.grid === grid ? checked.check : null;
   const ready = Boolean(current?.ok) && !postedUrl;
+  // The ticks follow the last finished check, so they do not flicker while the next one runs.
+  const shown = grid === EMPTY ? null : (checked?.check ?? null);
+  const failedAt = shown && !shown.ok ? RULES.findIndex((r) => r.stage === shown.stage) : shown ? RULES.length : 0;
+  const ruleState = (i: number): RuleState => (!shown ? 'todo' : i < failedAt ? 'pass' : i === failedAt ? 'fail' : 'todo');
+
+  const trySample = () => {
+    setNote(null);
+    setError(null);
+    setGrid(SAMPLE_DESKS[sample % SAMPLE_DESKS.length]!);
+    setSample((n) => n + 1);
+  };
 
   const onTile = (t: number) => {
     if (postedUrl) return;
@@ -143,7 +185,7 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
   if (postedUrl) verdict = error ?? 'It is up as its own post. It plays like a daily desk: six spills, and the first one counts.';
   else if (error) verdict = error;
   else if (note) verdict = note;
-  else if (!current) verdict = grid === EMPTY ? 'Start with the cup.' : 'Checking every way to place four napkins.';
+  else if (!current) verdict = grid === EMPTY ? 'Start with the cup, or try a sample desk.' : 'Checking every way to place four napkins.';
   else if (current.ok) {
     const s = current.solution;
     verdict =
@@ -179,7 +221,21 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
       </main>
 
       <footer className="px-4 pb-4 pt-1">
-        <p className="h-[60px] text-[14.5px] leading-snug" aria-live="polite" style={error && !postedUrl ? { color: C.lost } : undefined}>
+        {!postedUrl && (
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-1" aria-label="What a desk needs">
+            {RULES.map((r, i) => {
+              const state = ruleState(i);
+              return (
+                <li key={r.stage} className="flex min-w-0 items-center gap-1.5 text-[13.5px] leading-tight" style={state === 'todo' ? { opacity: 0.6 } : undefined}>
+                  <RuleMark state={state} />
+                  <span className="truncate">{r.label}</span>
+                  <span className="sr-only">{state === 'pass' ? ': done' : state === 'fail' ? ': not yet' : ''}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <p className={`${postedUrl ? 'h-[60px]' : 'mt-1.5 h-[56px] line-clamp-3'} text-[13.5px] leading-snug`} aria-live="polite" style={error && !postedUrl ? { color: C.lost } : undefined}>
           {verdict}
         </p>
         <div className="mt-2 flex gap-3">
@@ -194,9 +250,15 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
             </>
           ) : (
             <>
-              <button className="btn btn-secondary flex-1 text-[16px]" onClick={() => setGrid(EMPTY)} disabled={grid === EMPTY}>
-                Clear desk
-              </button>
+              {grid === EMPTY ? (
+                <button className="btn btn-secondary flex-1 text-[16px]" onClick={trySample}>
+                  Try a sample
+                </button>
+              ) : (
+                <button className="btn btn-secondary flex-1 text-[16px]" onClick={() => setGrid(EMPTY)}>
+                  Clear desk
+                </button>
+              )}
               <button className="btn btn-primary flex-[1.35] text-[17px]" onClick={() => void post()} disabled={!ready || posting}>
                 {posting ? 'Posting' : 'Post this desk'}
               </button>

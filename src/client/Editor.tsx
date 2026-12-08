@@ -2,24 +2,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { navigateTo } from '@devvit/web/client';
-import { checkPlayerDesk, MAX_SCORE, PLAYER_DESK, TILES, W } from '../shared/engine';
+import { checkPlayerDesk, MAX_SCORE, PLAYER_DESK, simulate, TILES, W } from '../shared/engine';
 import type { DeskCheck, DeskStage } from '../shared/engine';
 import { SAMPLE_DESKS } from '../shared/samples';
 import type { MakeDeskResponse, PublicDesk } from '../shared/api';
 import { Board } from './Board';
-import { Book, C, Cookie, Cup, Laptop, Notebook, Phone } from './art';
+import { Book, bookLook, C, Cookie, Cup, Laptop, Notebook, Phone } from './art';
 import { fmt } from './copy';
 import { BackButton } from './Home';
 
 type Tool = '~' | 'B' | 'L' | 'P' | 'N' | 'C' | '.';
 
 const TOOLS: { tool: Tool; name: string; hint: string; icon: ReactNode }[] = [
-  { tool: '~', name: 'Cup', hint: 'The cup spills where you tap. Up to three tiles, side by side.', icon: <Cup x={0} y={0} deg={0} /> },
-  { tool: 'B', name: 'Books', hint: 'Books stop the coffee. Tap a book again to lift it.', icon: <Book x={0} y={0} seed={0} /> },
-  { tool: 'L', name: 'Laptop', hint: 'The laptop takes two tiles side by side. It is worth 5.', icon: <g transform="translate(0 25) scale(0.5)"><Laptop x={0} y={0} /></g> },
-  { tool: 'P', name: 'Phone', hint: 'The phone is worth 3.', icon: <Phone x={0} y={0} /> },
-  { tool: 'N', name: 'Notebook', hint: 'The notebook is worth 2.', icon: <Notebook x={0} y={0} /> },
-  { tool: 'C', name: 'Cookie', hint: 'The cookie is worth 1.', icon: <Cookie x={0} y={0} /> },
+  { tool: '~', name: 'Cup', hint: 'Tap empty tiles to pour the coffee: up to three, side by side.', icon: <Cup x={0} y={0} deg={0} /> },
+  { tool: 'B', name: 'Books', hint: 'Books stop the coffee. Tap empty tiles to add them.', icon: <Book x={0} y={0} seed={0} /> },
+  { tool: 'L', name: 'Laptop', hint: 'Tap a free tile to move the laptop there. It takes two tiles and is worth 5.', icon: <g transform="translate(0 25) scale(0.5)"><Laptop x={0} y={0} /></g> },
+  { tool: 'P', name: 'Phone', hint: 'Tap a free tile to move the phone there. It is worth 3.', icon: <Phone x={0} y={0} /> },
+  { tool: 'N', name: 'Notebook', hint: 'Tap a free tile to move the notebook there. It is worth 2.', icon: <Notebook x={0} y={0} /> },
+  { tool: 'C', name: 'Cookie', hint: 'Tap a free tile to move the cookie there. It is worth 1.', icon: <Cookie x={0} y={0} /> },
   {
     tool: '.',
     name: 'Clear',
@@ -64,42 +64,43 @@ function RuleMark({ state }: { state: RuleState }) {
   );
 }
 
-/** Puts `tool` on tile `t`. Items are one of each, so placing one moves it. */
+/** The left tile of a laptop put down at `t`: there and to its right, else to its left. -1 if neither pair is free. */
+function laptopAt(g: string[], t: number): number {
+  const c = t % W;
+  const free = (i: number) => g[i] === '.' || g[i] === 'L';
+  if (c < W - 1 && free(t + 1)) return t;
+  if (c > 0 && free(t - 1)) return t - 1;
+  return -1;
+}
+
+/** Takes what is on tile `t` off the desk: the whole laptop if the tile is half of it. */
+function lift(grid: string, t: number): string {
+  const g = grid.split('');
+  if (g[t] === 'L') {
+    for (let j = 0; j < TILES; j++) if (g[j] === 'L') g[j] = '.';
+  } else g[t] = '.';
+  return g.join('');
+}
+
+/** Puts `tool` on the empty tile `t`: books and coffee add one; the laptop, phone, notebook and cookie move there. */
 function place(grid: string, t: number, tool: Tool): string {
   const g = grid.split('');
-  const lift = (i: number) => {
-    if (g[i] === 'L') {
-      for (let j = 0; j < TILES; j++) if (g[j] === 'L') g[j] = '.';
-    } else g[i] = '.';
-  };
-  if (tool === '.') {
-    lift(t);
-  } else if (tool === '~' || tool === 'B') {
-    if (g[t] === tool) g[t] = '.';
-    else {
-      lift(t);
-      g[t] = tool;
-    }
-  } else if (tool === 'L') {
-    // Tapping the laptop again leaves it where it is.
-    if (g[t] === 'L') return grid;
-    // It lies across the tapped tile and the one to its right, or the one to its left at the
-    // right edge, or when the right one holds something and the left one is free.
-    const c = t % W;
-    const room = (i: number) => g[i] === '.' || g[i] === 'L';
-    const left = c === W - 1 || (c > 0 && !room(t + 1) && room(t - 1)) ? t - 1 : t;
+  if (tool === '~' || tool === 'B') g[t] = tool;
+  else if (tool === 'L') {
+    const left = laptopAt(g, t);
+    if (left < 0) return grid;
     for (let j = 0; j < TILES; j++) if (g[j] === 'L') g[j] = '.';
-    lift(left);
-    lift(left + 1);
     g[left] = 'L';
     g[left + 1] = 'L';
-  } else {
+  } else if (tool !== '.') {
     for (let j = 0; j < TILES; j++) if (g[j] === tool) g[j] = '.';
-    lift(t);
     g[t] = tool;
   }
   return g.join('');
 }
+
+/** The colour of each thing's − badge. Books take their own cover colour. */
+const MARK_COLOR: Record<string, string> = { '~': C.coffee, L: C.books[0]!, P: C.ink, N: C.books[2]!, C: C.paw };
 
 const count = (grid: string, ch: string) => grid.split(ch).length - 1;
 
@@ -129,6 +130,24 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
 
   const desk: PublicDesk = useMemo(() => ({ id: 'draft', kind: 'plain', grid, steps: PLAYER_DESK.steps, napkins: PLAYER_DESK.napkins }), [grid]);
   const current = checked && checked.grid === grid ? checked.check : null;
+  // Where the coffee gets in six steps with no napkins, shaded on the desk: anything outside it is never reached.
+  const reach = useMemo(() => {
+    if (!grid.includes('~')) return null;
+    const wet = simulate({ grid, steps: PLAYER_DESK.steps, napkins: PLAYER_DESK.napkins }, []).wetAt;
+    return wet.flatMap((w, t) => (w > 0 ? [t] : []));
+  }, [grid]);
+  // A − on everything of the chosen kind (or on everything, with the eraser): the next tap there takes it off.
+  const marks = useMemo(() => {
+    if (postedUrl) return [];
+    const out: { tile: number; color: string }[] = [];
+    for (let t = 0; t < TILES; t++) {
+      const ch = grid[t]!;
+      if (ch === '.' || (tool !== '.' && ch !== tool)) continue;
+      if (ch === 'L' && t % W < W - 1 && grid[t + 1] === 'L') continue;
+      out.push({ tile: t, color: ch === 'B' ? bookLook(t).color : (MARK_COLOR[ch] ?? C.ink) });
+    }
+    return out;
+  }, [grid, tool, postedUrl]);
   const ready = Boolean(current?.ok) && !postedUrl;
   // The ticks follow the last finished check, so they do not flicker while the next one runs.
   const shown = grid === EMPTY ? null : (checked?.check ?? null);
@@ -144,16 +163,28 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
 
   const onTile = (t: number) => {
     if (postedUrl) return;
-    if (tool === '~' && grid[t] !== '~' && count(grid, '~') >= PLAYER_DESK.maxPuddle) {
-      setNote(`One cup spills on ${PLAYER_DESK.maxPuddle} tiles at most. Tap a coffee tile to lift it.`);
+    const here = grid[t] as Tool;
+    setError(null);
+    setNote(null);
+    // Something is there: the first tap chooses its kind, which marks it with a −; the next tap (or the eraser) takes it off.
+    if (here !== '.') {
+      if (tool === '.' || here === tool) setGrid((g) => lift(g, t));
+      else setTool(here);
       return;
     }
-    if (tool === 'B' && grid[t] !== 'B' && count(grid, 'B') >= PLAYER_DESK.maxBooks) {
+    if (tool === '.') return;
+    if (tool === '~' && count(grid, '~') >= PLAYER_DESK.maxPuddle) {
+      setNote(`One cup spills on ${PLAYER_DESK.maxPuddle} tiles at most. Tap a coffee tile with a − to lift it.`);
+      return;
+    }
+    if (tool === 'B' && count(grid, 'B') >= PLAYER_DESK.maxBooks) {
       setNote(`${PLAYER_DESK.maxBooks} books at most.`);
       return;
     }
-    setNote(null);
-    setError(null);
+    if (tool === 'L' && laptopAt(grid.split(''), t) < 0) {
+      setNote('The laptop needs two free tiles side by side.');
+      return;
+    }
     setGrid((g) => place(g, t, tool));
   };
 
@@ -200,7 +231,7 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
           <BackButton onClick={onBack} />
           <h1 className="display min-w-0 flex-1 truncate text-[22px] leading-tight">{postedUrl ? 'The desk you made' : 'Make a desk'}</h1>
         </div>
-        <p className="text-[14px] leading-snug opacity-80">Players get four napkins and six steps. It goes up as its own post.</p>
+        <p className="text-[14px] leading-snug opacity-80">Shading shows where the coffee gets in six steps. A − marks what your next tap takes off.</p>
         <div className="mt-2.5 flex justify-between" role="radiogroup" aria-label="What to put on the desk">
           {TOOLS.map((x) => (
             <button key={x.tool} type="button" role="radio" aria-checked={tool === x.tool} aria-label={x.name} className="tool" onClick={() => setTool(x.tool)} disabled={Boolean(postedUrl)}>
@@ -216,7 +247,7 @@ export function Editor({ onBack, madeUrl, onPosted }: { onBack: () => void; made
 
       <main className="board-area min-h-0 flex-1 px-3 py-1">
         <div className="board-fit">
-          <Board desk={desk} napkins={[]} mode={{ kind: 'play' }} runKey={0} interactive={!postedUrl} onTile={onTile} />
+          <Board desk={desk} napkins={[]} mode={{ kind: 'play' }} runKey={0} interactive={!postedUrl} onTile={onTile} range={postedUrl ? null : reach} minus={marks} />
         </div>
       </main>
 

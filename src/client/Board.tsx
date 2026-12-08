@@ -28,6 +28,10 @@ export type BoardProps = {
   onSkipIntro?: () => void;
   /** The cat's mood as it watches over the far edge of the desk. The 3D desk draws it when there is room. */
   cat?: CatMood | null | undefined;
+  /** The editor: tiles the coffee reaches in six steps with no napkins, shaded. */
+  range?: number[] | null | undefined;
+  /** The editor: a small − on what the next tap takes off the desk, in that thing's colour. */
+  minus?: { tile: number; color: string }[] | undefined;
 };
 
 export type Layout = {
@@ -125,7 +129,7 @@ const reach = (deg: number) => (deg === 0 || deg === 180 ? 320 : 600);
 
 export const ITEM_NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
 
-export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro }: BoardProps) {
+export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro, range, minus }: BoardProps) {
   const lay = useMemo(() => layoutOf(desk), [desk]);
   // The desk is 700 units wide and 100 per row. The drawing adds a margin and the desk's edge.
   const tiles = desk.grid.length;
@@ -272,6 +276,10 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
           lay.free.has(t) ? <rect key={t} x={col(t) * 100 + 10} y={row(t) * 100 + 10} width="80" height="80" rx="16" fill={C.edge} opacity="0.13" /> : null
         )}
 
+        {range?.map((t) => (
+          <rect key={`r${t}`} x={col(t) * 100 + 4} y={row(t) * 100 + 4} width="92" height="92" rx="18" fill={C.coffee} opacity="0.26" />
+        ))}
+
         {/* Where everyone put napkins: a ghost napkin per tile, more solid where more players used it. */}
         {heat && (
           <g className="fade-in">
@@ -364,6 +372,12 @@ export function Board({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine
             style={{ ['--px' as string]: `${-reach(cup2.deg)}px`, ['--py' as string]: '0px', ['--delay' as string]: `${Math.max(0, lateTipMs - 600)}ms` }}
           />
         )}
+        {minus?.map((m) => (
+          <g key={`m${m.tile}`} transform={`translate(${col(m.tile) * 100 + 82} ${row(m.tile) * 100 + 18})`}>
+            <circle r="17" fill={m.color} stroke={C.napkin} strokeWidth="5" />
+            <path d="M-8 0h16" stroke={C.napkin} strokeWidth="6" strokeLinecap="round" />
+          </g>
+        ))}
       </svg>
 
       {/* Real buttons over the tiles: 44 px or more on a 360 px screen, and readable by screen readers. */}

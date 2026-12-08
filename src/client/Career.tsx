@@ -15,10 +15,27 @@ function fill(c: CareerInfo, total: number): number {
   return Math.max(0, Math.min(1, (total - c.from) / (c.next.at - c.from)));
 }
 
+/** A small flame, drawn by hand: the streak's mark. */
+export function Flame({ size = 22 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path
+        d="M12 2.2c1.6 3.4 6.4 5.8 6.4 11.6 0 4.6-2.9 7.9-6.4 7.9s-6.4-3-6.4-7c0-2.9 1.4-4.5 2.7-6.1.2 1.7.9 2.8 1.9 3.3-.1-3.6.4-7 1.8-9.7z"
+        fill={C.lost}
+        stroke={C.ink}
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path d="M12.1 11.6c1.2 1.6 3 2.7 3 5.1 0 1.9-1.4 3.2-3.1 3.2s-3.1-1.3-3.1-3.1c0-1.9 1.7-3.1 3.2-5.2z" fill={C.paw} />
+    </svg>
+  );
+}
+
 /**
- * The player's title and streak, a bar towards the next title, and under it what the last spill earned and what is left.
+ * The player's title with a bar towards the next title, and the streak in its own tile beside it: they are
+ * different things. Under both, what the last spill earned and what is left to the next title.
  * The bar keeps what was there before that spill, faded, and the new points grow in after it.
- * The streak is the days in a row with a first spill on the daily desk; it is left out at 0.
+ * The streak is the days in a row with a first spill on the daily desk; its tile is left out at 0.
  */
 export function CareerStrip({ total, gained, streak, onOpen }: { total: number; gained: number; streak: number; onOpen: () => void }) {
   const now = careerOf(total);
@@ -34,36 +51,49 @@ export function CareerStrip({ total, gained, streak, onOpen }: { total: number; 
   }, [to]);
   const left = now.next ? `${now.next.at - total} to ${now.next.title}` : 'Top of the ladder';
   return (
-    <button
-      type="button"
-      className="career-strip"
-      onClick={onOpen}
-      aria-label={`${promoted ? 'Promoted to' : 'Your title:'} ${now.title}, ${points(total)}${gained > 0 ? `, ${gained} today` : ''}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}${streak > 0 ? `, ${streak}-day streak` : ''}. Open your career.`}
-    >
-      <span className="flex items-baseline gap-3">
-        <span className="display min-w-0 flex-1 truncate text-[15.5px] leading-tight">{now.title}</span>
-        {streak > 0 && <span className="display shrink-0 text-[14px] leading-tight">{streak}-day streak</span>}
-      </span>
-      <span className="career-bar" aria-hidden="true">
-        <span className="career-gain" style={{ width: `${shown * 100}%` }} />
-        {gained > 0 && from > 0 && <span className="career-before" style={{ width: `${from * 100}%` }} />}
-      </span>
-      {promoted ? (
-        <span className="career-promoted display">Promoted to {now.title}</span>
-      ) : (
-        <span className="block truncate text-[13.5px] leading-tight">
-          {gained > 0 && (
-            <>
-              <span className="display" style={{ color: C.saved }}>
-                +{gained} today
-              </span>
-              <span className="opacity-60"> · </span>
-            </>
-          )}
-          <span className="opacity-85">{left}</span>
-        </span>
-      )}
-    </button>
+    <div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="career-strip min-w-0 flex-1"
+          onClick={onOpen}
+          aria-label={`${promoted ? 'Promoted to' : 'Your title:'} ${now.title}, ${points(total)}${gained > 0 ? `, ${gained} today` : ''}${now.next ? `, ${points(now.next.at - total)} to ${now.next.title}` : ''}. Open your career.`}
+        >
+          <span className="display block truncate text-[15.5px] leading-tight">{now.title}</span>
+          <span className="career-bar" aria-hidden="true">
+            <span className="career-gain" style={{ width: `${shown * 100}%` }} />
+            {gained > 0 && from > 0 && <span className="career-before" style={{ width: `${from * 100}%` }} />}
+          </span>
+        </button>
+        {streak > 0 && (
+          <button type="button" className="streak-tile" onClick={onOpen} aria-label={`${streak}-day streak. Open your career.`}>
+            <span className="flex items-center gap-1">
+              <Flame />
+              <span className="display text-[24px] leading-none">{streak}</span>
+            </span>
+            <span className="mt-0.5 block text-[12.5px] leading-tight">day streak</span>
+          </button>
+        )}
+      </div>
+      {/* Read out by the title's button, so hidden from screen readers here. */}
+      <p className="mt-1 px-3" aria-hidden="true">
+        {promoted ? (
+          <span className="career-promoted display">Promoted to {now.title}</span>
+        ) : (
+          <span className="block truncate text-[13.5px] leading-tight">
+            {gained > 0 && (
+              <>
+                <span className="display" style={{ color: C.saved }}>
+                  +{gained} today
+                </span>
+                <span className="opacity-60"> · </span>
+              </>
+            )}
+            <span className="opacity-85">{left}</span>
+          </span>
+        )}
+      </p>
+    </div>
   );
 }
 

@@ -51,7 +51,7 @@ When a desk is spotless or your six spills are used, the verdict is stamped acro
 - How many spills it took, with a row of four squares for each spill under the laptop, phone, notebook and cookie: filled for each thing that stayed dry.
 - Where you placed among the players who have finished the desk: fewer spills first, then less time from your first spill to the one that left it spotless. Your time is on the card.
 - How rare a perfect save is, for example `1 of 24 perfect saves`, or the most any of your spills saved.
-- The subreddit's laptop sign, and your title and streak, with a bar towards the next promotion.
+- The subreddit's laptop sign, your title with a bar towards the next promotion, and beside it your streak of daily desks.
 - **Everyone's napkins**: the desk tinted by how often the subreddit used each tile on its first spill.
 - **Perfect save**: one layout that saves everything, replayed.
 - **Share in comments**: posts your result and its squares from your account as a reply under the pinned results comment. It never says where your napkins went.

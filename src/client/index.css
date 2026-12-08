@@ -154,15 +154,33 @@ html.game-lock body {
 .career-strip:active {
   background: rgb(43 33 24 / 0.06);
 }
-.career-strip:focus-visible {
+.career-strip:focus-visible,
+.streak-tile:focus-visible {
   outline: 3px solid var(--color-book-blue);
   outline-offset: 2px;
+}
+/* The streak, in its own tile beside the title: a flame, the days, and "day streak". */
+.streak-tile {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  padding: 5px 10px 6px;
+  border-radius: 16px;
+  border: 2.5px solid rgb(43 33 24 / 0.16);
+  background: var(--color-cream);
+  cursor: pointer;
+}
+.streak-tile:active {
+  background: rgb(43 33 24 / 0.06);
 }
 .career-bar {
   position: relative;
   display: block;
   height: 10px;
-  margin: 6px 0 5px;
+  margin: 7px 0 2px;
   border-radius: 6px;
   background: rgb(43 33 24 / 0.13);
   overflow: hidden;

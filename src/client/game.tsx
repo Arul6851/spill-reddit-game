@@ -9,7 +9,7 @@ import { LEVEL_NAMES } from '../shared/api';
 import type { InitResponse, LevelInit, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
 import { Board, STEP_MS } from './Board';
 import type { BoardMode } from './Board';
-import { C } from './art';
+import { C, CatFace, catMood } from './art';
 import { dayTotalLine, HINT, headline, levelTitle, playersLine, rarityLine, TAB_NAMES } from './copy';
 import { Editor } from './Editor';
 import { Sign } from './Sign';
@@ -76,6 +76,19 @@ function trickLine(desk: PublicDesk): string | null {
 
 const subscribeSound = (fn: () => void) => sound.subscribe(fn);
 const soundIsOn = () => sound.isOn();
+
+/** Runs `fn` once the sound is running. A browser takes up to a second to start it after the first tap. */
+function whenSoundReady(fn: () => void): number {
+  let tries = 0;
+  const id = window.setInterval(() => {
+    tries++;
+    if (sound.ready()) {
+      window.clearInterval(id);
+      fn();
+    } else if (tries > 25) window.clearInterval(id);
+  }, 80);
+  return id;
+}
 
 /** What a spill sounds like: a glug per step, each thing as the coffee reaches it, a ding per thing saved. */
 function spillSounds(desk: PublicDesk, o: Outcome, later: (ms: number, fn: () => void) => void) {
@@ -214,15 +227,8 @@ export const App = () => {
       sound.unlock();
       if (greeted) return;
       greeted = true;
-      if (was) return;
-      let tries = 0;
-      poll = window.setInterval(() => {
-        tries++;
-        if (sound.ready()) {
-          window.clearInterval(poll);
-          sound.play('meow', 0.15);
-        } else if (tries > 20) window.clearInterval(poll);
-      }, 80);
+      if (was || !sound.isOn()) return;
+      poll = whenSoundReady(() => sound.play('meow', 0.15));
     };
     window.addEventListener('pointerdown', onGesture, { passive: true });
     window.addEventListener('keydown', onGesture);
@@ -606,7 +612,7 @@ function SoundButton() {
       onClick={() => {
         sound.setOn(!on);
         sound.unlock();
-        if (!on) sound.play('tick', 0.05, 2);
+        if (!on) whenSoundReady(() => sound.play('tick', 0, 2));
       }}
     >
       <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke={C.ink} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -674,6 +680,16 @@ function Score({ score, max }: { score: number; max: number }) {
 
 type Next = { name: string; go: () => void } | null;
 
+/** The result in a line, and the cat's face saying the same thing. */
+function Headline({ outcome }: { outcome: Outcome }) {
+  return (
+    <div className="flex items-center gap-3">
+      <h2 className="display min-w-0 flex-1 text-[19px] leading-[1.22]">{headline(outcome)}</h2>
+      <CatFace mood={catMood(outcome)} />
+    </div>
+  );
+}
+
 function ResultCard(props: {
   result: ResultPayload;
   /** The first desk of the post: the one the sign and the streak count. */
@@ -702,7 +718,7 @@ function ResultCard(props: {
   );
   return (
     <section className="sheet result-card max-h-[calc(100dvh-108px)] overflow-y-auto rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
-      <h2 className="display text-[19px] leading-[1.22]">{headline(o)}</h2>
+      <Headline outcome={o} />
       <div className="mt-2 flex items-center gap-3.5">
         <Score score={o.score} max={o.maxScore} />
         <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk)}</p>
@@ -795,7 +811,7 @@ function PracticeCard(props: {
   const { hist, total, bestCount } = props.level.odds;
   return (
     <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-4 pt-3.5" aria-live="polite">
-      <h2 className="display text-[19px] leading-[1.22]">{headline(o)}</h2>
+      <Headline outcome={o} />
       <div className="mt-2 flex items-center gap-3.5">
         <Score score={o.score} max={o.maxScore} />
         <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.level.desk.napkins)}</p>

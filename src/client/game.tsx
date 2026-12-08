@@ -12,6 +12,7 @@ import type { BoardMode } from './Board';
 import { C, CatFace, catMood } from './art';
 import { dayTotalLine, HINT, headline, levelTitle, playersLine, rarityLine, TAB_NAMES } from './copy';
 import { Editor } from './Editor';
+import { More } from './More';
 import { Sign } from './Sign';
 import { sound } from './sound';
 
@@ -47,7 +48,7 @@ const board3d: Promise<boolean> = webgl()
   : Promise.resolve(false);
 const within = (ms: number) => new Promise<boolean>((r) => setTimeout(() => r(false), ms));
 
-type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit';
+type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more';
 type View = 'card' | 'heat' | 'perfect';
 
 function toast(text: string) {
@@ -269,6 +270,12 @@ export const App = () => {
 
   if (phase === 'edit') {
     return <Editor onBack={() => setPhase('result')} madeUrl={init.madeToday} onPosted={(url) => setInit((d) => (d ? { ...d, madeToday: url } : d))} />;
+  }
+
+  // Making a desk is for logged-in players who have played a desk here.
+  const makeLabel = init.loggedIn && results.some(Boolean) ? (init.madeToday ? 'Your desk' : 'Make a desk') : null;
+  if (phase === 'more') {
+    return <More onBack={() => setPhase('result')} makeLabel={makeLabel} onMake={() => setPhase('edit')} />;
   }
 
   const levels = init.levels;
@@ -520,6 +527,10 @@ export const App = () => {
             loggedIn={init.loggedIn}
             saveError={saveError}
             next={next}
+            onMore={() => {
+              sound.play('tap');
+              setPhase('more');
+            }}
             onRetry={() => void retrySave()}
             onPractice={practiceAgain}
             onBack={back}
@@ -533,10 +544,14 @@ export const App = () => {
             dayTotal={dayTotalLine(results)}
             next={next}
             sharing={sharing}
-            makeLabel={init.loggedIn ? (init.madeToday ? 'Your desk' : 'Make a desk') : null}
+            makeLabel={makeLabel}
             onMake={() => {
               sound.play('tap');
               setPhase('edit');
+            }}
+            onMore={() => {
+              sound.play('tap');
+              setPhase('more');
             }}
             onHeat={() => {
               sound.play('tap');
@@ -704,6 +719,7 @@ function ResultCard(props: {
   sharing: boolean;
   makeLabel: string | null;
   onMake: () => void;
+  onMore: () => void;
   onHeat: () => void;
   onPerfect: () => void;
   onPractice: () => void;
@@ -765,20 +781,21 @@ function ResultCard(props: {
           </>
         )}
       </div>
-      {(next || props.makeLabel) && (
-        <div className="flex justify-center gap-6">
-          {next && (
-            <button className="btn-quiet text-[14.5px]" onClick={props.onPractice}>
-              Practice again
-            </button>
-          )}
-          {props.makeLabel && (
-            <button className="btn-quiet text-[14.5px]" onClick={props.onMake}>
-              {props.makeLabel}
-            </button>
-          )}
-        </div>
-      )}
+      <div className="flex justify-center gap-5">
+        {next && (
+          <button className="btn-quiet text-[14.5px]" onClick={props.onPractice}>
+            Practice again
+          </button>
+        )}
+        {props.makeLabel && (
+          <button className="btn-quiet text-[14.5px]" onClick={props.onMake}>
+            {props.makeLabel}
+          </button>
+        )}
+        <button className="btn-quiet text-[14.5px]" onClick={props.onMore}>
+          More desks
+        </button>
+      </div>
       {!r.shared && <p className="text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under the pinned results comment.</p>}
     </section>
   );
@@ -801,6 +818,7 @@ function PracticeCard(props: {
   loggedIn: boolean;
   saveError: string | null;
   next: Next;
+  onMore: () => void;
   onRetry: () => void;
   onPractice: () => void;
   onBack: () => void;
@@ -853,6 +871,11 @@ function PracticeCard(props: {
             Log in to make it count
           </button>
         ) : null}
+      </div>
+      <div className="-mb-2 flex justify-center">
+        <button className="btn-quiet text-[14.5px]" onClick={props.onMore}>
+          More desks
+        </button>
       </div>
     </section>
   );

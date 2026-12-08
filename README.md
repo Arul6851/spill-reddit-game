@@ -49,6 +49,7 @@ The app posts how the day went under that day's pinned results comment.
 - **Watch the perfect save**: one layout that saves everything, replayed.
 - **Share my result**: posts your score from your account as a reply under the pinned results comment, with your day total once you have played more than one desk. It never says where your napkins went.
 - **Next**: the day's next desk, and your day total out of 33.
+- **More desks**: the desks players have made and the daily posts of the last week, each with how many have played it.
 - Your streak of daily desks shows as your flair in the subreddit, for example `4-day streak`.
 
 ## Sound

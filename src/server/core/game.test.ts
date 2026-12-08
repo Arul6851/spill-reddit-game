@@ -1,7 +1,7 @@
 // Server logic against an in-memory store. Run with `npm run test:unit`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getPost, loadInit, makeCommunityDesk, shareText, submitAttempt, keys } from './game.ts';
+import { getPost, loadInit, loadMore, makeCommunityDesk, shareText, submitAttempt, keys } from './game.ts';
 import type { Store } from './game.ts';
 import { runDailyJob, signAfter } from './daily.ts';
 import type { RedditApi } from './daily.ts';
@@ -300,4 +300,33 @@ void test('a daily post holds three desks that open in order', async () => {
   assert.equal(shareText(post, 0, [results[0]!, null, null]), 'Day 1: saved 0 of 11, better than 0% of layouts. The cat got the laptop.');
   assert.equal(shareText(post, 1, results), `Day 1, the big desk: saved 11 of 11, better than ${results[1]!.rarity.betterThan}% of layouts. Laptop survived. Day total: 11 of 33.`);
   assert.equal(shareText(post, 2, results).startsWith('Day 1, the boardroom table: saved 0 of 11'), true);
+});
+
+void test('the list of other desks: earlier days and player desks, newest first', async () => {
+  const store = memoryStore();
+  const r = fakeReddit();
+  const d1 = await runDailyJob(store, r.api, DAY1, 0);
+  await submitAttempt(store, { postId: d1.postId!, userId: 't2_a', napkins: [], now: DAY1, offset: 0 });
+  const grid = '...~~..B..~...N.....C..BB...PB.....BB..LLB.....B.';
+  const made = await makeCommunityDesk(store, r.api, { userId: 't2_maker', username: 'maker', grid, now: DAY1, offset: 0 });
+  assert.ok('postId' in made && !('error' in made));
+  await submitAttempt(store, { postId: made.postId, userId: 't2_a', napkins: [], now: DAY1, offset: 0 });
+  await submitAttempt(store, { postId: made.postId, userId: 't2_b', napkins: [], now: DAY1, offset: 0 });
+  const d2 = await runDailyJob(store, r.api, DAY1 + DAY, 0);
+
+  // From today's post: yesterday and the player's desk. Today's own post is left out.
+  const more = await loadMore(store, { postId: d2.postId!, now: DAY1 + DAY, offset: 0 });
+  assert.deepEqual(more.days, [{ day: 1, title: 'Deadline day', link: d1.postId, players: 1 }]);
+  assert.deepEqual(more.made, [{ author: 'maker', day: 1, link: made.postId, players: 2 }]);
+  // From the player's desk: both daily posts, and not itself.
+  const fromDesk = await loadMore(store, { postId: made.postId, now: DAY1 + DAY, offset: 0 });
+  assert.deepEqual(fromDesk.days.map((d) => d.day), [2, 1]);
+  assert.deepEqual(fromDesk.made, []);
+
+  // A player desk from before the list existed joins it when someone opens it.
+  await store.hSet(keys.post('t3_older'), { deskId: 'c1-old', day: '1', kind: 'community', author: 'early' });
+  await store.set(keys.communityDesk('c1-old'), (await store.get(keys.communityDesk('c1-maker')))!);
+  await loadInit(store, { postId: 't3_older', userId: undefined, username: null, now: DAY1 + DAY, offset: 0 });
+  const after = await loadMore(store, { postId: d2.postId!, now: DAY1 + DAY, offset: 0 });
+  assert.deepEqual(after.made.map((m) => m.author).sort(), ['early', 'maker']);
 });

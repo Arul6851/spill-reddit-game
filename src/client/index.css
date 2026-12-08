@@ -139,6 +139,26 @@ html.game-lock body {
 .tool:disabled {
   opacity: 0.45;
 }
+/* A post to open, in the list of more desks. */
+.more-row {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 2px;
+  border-bottom: 2px solid rgb(43 33 24 / 0.12);
+  background: transparent;
+  cursor: pointer;
+}
+.more-row:active {
+  background: rgb(43 33 24 / 0.05);
+}
+.more-row:focus-visible {
+  outline: 3px solid var(--color-book-blue);
+  outline-offset: 2px;
+}
+
 /* The desks of a day, as tabs under the title. */
 .level-tab {
   min-height: 44px;

@@ -109,6 +109,15 @@ export type ShareResponse = { type: 'shared' } | { type: 'error'; message: strin
 
 export type ErrorResponse = { type: 'error'; message: string };
 
+/** Other posts to play, newest first. `link` opens the post. */
+export type MoreResponse = {
+  type: 'more';
+  /** Earlier daily posts, up to a week back. */
+  days: { day: number; title: string; link: string; players: number }[];
+  /** Desks made by players. */
+  made: { author: string; day: number; link: string; players: number }[];
+};
+
 export type MakeDeskRequest = { grid: string };
 
 export type MakeDeskResponse =

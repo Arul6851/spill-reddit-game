@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { context, redis, reddit } from '@devvit/web/server';
-import type { ErrorResponse, InitResponse, MakeDeskResponse, ShareResponse, SubmitResponse } from '../../shared/api';
-import { getPost, loadInit, makeCommunityDesk, markShared, resultsCommentText, shareText, submitAttempt } from '../core/game';
+import type { ErrorResponse, InitResponse, MakeDeskResponse, MoreResponse, ShareResponse, SubmitResponse } from '../../shared/api';
+import { getPost, loadInit, loadMore, makeCommunityDesk, markShared, resultsCommentText, shareText, submitAttempt } from '../core/game';
 import { ensurePinnedComment } from '../core/daily';
 import { dayNumber } from '../core/desk';
 import { dayOffset, redditApi, setStreakFlair } from '../core/platform';
@@ -22,6 +22,21 @@ api.get('/init', async (c) => {
   } catch (error) {
     console.error(`[spill] init failed for ${postId}`, error);
     return c.json<ErrorResponse>({ type: 'error', message: 'Could not load the desk. Try again.' }, 500);
+  }
+});
+
+/** Other posts to play: earlier days and desks made by players. */
+api.get('/more', async (c) => {
+  const { postId } = context;
+  if (!postId) return c.json<ErrorResponse>({ type: 'error', message: 'This only works inside a Spill post.' }, 400);
+  try {
+    const data = await loadMore(redis, { postId, now: Date.now(), offset: await dayOffset() });
+    for (const d of data.days) d.link = postUrl(d.link);
+    for (const m of data.made) m.link = postUrl(m.link);
+    return c.json<MoreResponse>(data);
+  } catch (error) {
+    console.error(`[spill] the list of desks failed for ${postId}`, error);
+    return c.json<ErrorResponse>({ type: 'error', message: 'Could not load the desks. Try again.' }, 500);
   }
 });
 

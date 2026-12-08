@@ -3,6 +3,7 @@ import { LEVEL_NAMES } from '../../shared/api.ts';
 import type {
   InitResponse,
   LevelInit,
+  MoreResponse,
   PlayerRecord,
   ResultPayload,
   Sign,
@@ -54,6 +55,8 @@ export const keys = {
   communityDesk: (id: string) => `cdesk:${id}`,
   /** Day number to the post id of the desk a player made that day. */
   made: (userId: string) => `made:${userId}`,
+  /** Every player-made desk: post id to its author, day and desk id, for the list of desks to play. */
+  communityList: 'cdesks',
 };
 
 const num = (v: string | undefined): number => {
@@ -199,6 +202,8 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
       })
     ),
   ]);
+  // Player desks made before the list existed join it the first time someone opens them.
+  if (post.kind === 'community') await store.hSetNX(keys.communityList, input.postId, listEntry(post.author ?? 'someone', post.day, post.deskId));
   const record = toRecord(user, today);
   const levels: LevelInit[] = await Promise.all(
     perDesk.map(async ({ desk, stats, mine }) => {
@@ -301,6 +306,49 @@ async function updateRecord(store: Store, userId: string, a: Attempt, perfect: b
   await store.hSet(keys.user(userId), next);
 }
 
+const listEntry = (author: string, day: number, deskId: string) => JSON.stringify({ a: author, d: day, id: deskId });
+
+/** How many earlier days and player desks the list shows. */
+const MORE_DAYS = 7;
+const MORE_MADE = 8;
+
+/**
+ * Other posts to play from this one: the daily posts of the last week and the newest desks made
+ * by players, each with how many have played its first desk. `link` holds a post id here; the
+ * route turns it into a URL.
+ */
+export async function loadMore(store: Store, input: { postId: string; now: number; offset: number }): Promise<MoreResponse> {
+  const today = dayNumber(input.now, input.offset);
+  const played = async (deskId: string) => num((await store.hGetAll(keys.stats(deskId)))?.played);
+  const dayNumbers: number[] = [];
+  for (let d = today; d >= Math.max(1, today - MORE_DAYS); d--) dayNumbers.push(d);
+  const [days, listed] = await Promise.all([
+    Promise.all(
+      dayNumbers.map(async (d) => {
+        const postId = await store.get(keys.dailyPost(d));
+        if (!postId || postId === input.postId) return null;
+        const deskId = (await store.hGet(keys.post(postId), 'deskId')) ?? deskForDay(d).id;
+        return { day: d, title: dayTitle(d), link: postId, players: await played(deskId) };
+      })
+    ),
+    store.hGetAll(keys.communityList),
+  ]);
+  const newest = Object.entries(listed ?? {})
+    .flatMap(([postId, raw]) => {
+      if (postId === input.postId) return [];
+      try {
+        const v = JSON.parse(raw) as { a?: unknown; d?: unknown; id?: unknown };
+        return typeof v.a === 'string' && typeof v.d === 'number' && typeof v.id === 'string' ? [{ postId, author: v.a, day: v.d, deskId: v.id }] : [];
+      } catch {
+        return [];
+      }
+    })
+    .sort((x, y) => y.day - x.day || (x.postId < y.postId ? 1 : -1))
+    .slice(0, MORE_MADE);
+  const made = await Promise.all(newest.map(async (m) => ({ author: m.author, day: m.day, link: m.postId, players: await played(m.deskId) })));
+  return { type: 'more', days: days.filter((d) => d !== null), made };
+}
+
 /**
  * The share line for one desk of a post. It never says where the napkins went.
  * `results` holds the player's result on every desk of the post, null where there is none yet.
@@ -377,6 +425,7 @@ export async function makeCommunityDesk(
   const post: PostInfo = { deskId: id, day: today, kind: 'community', author: input.username };
   await store.hSet(keys.post(postId), { deskId: id, day: field, kind: 'community', author: input.username });
   await store.hSet(madeKey, { [field]: postId });
+  await store.hSet(keys.communityList, { [postId]: listEntry(input.username, today, id) });
   try {
     const commentId = await api.comment(postId, resultsCommentText(post), true);
     await store.hSet(keys.post(postId), { pinnedCommentId: commentId });

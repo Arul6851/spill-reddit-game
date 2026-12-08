@@ -70,6 +70,9 @@ for (let d = 1; d <= 36; d++) {
   await store.hSet(game.keys.post(`t3_day${d}`), { deskId: dk.id, day: String(d), kind: 'daily' });
 }
 
+// Earlier days point at those posts, so the list of more desks has something to show.
+for (let d = 1; d < day; d++) await store.set(game.keys.dailyPost(d), `t3_day${d}`);
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 function postFrom(req) {
@@ -109,6 +112,10 @@ http
           out = await game.loadInit(store, { postId, userId, username: userId ? 'preview_user' : null, now: NOW, offset });
           if (out.madeToday) out.madeToday = link(out.madeToday);
           if (out.todayPost) out.todayPost = link(out.todayPost);
+        } else if (url.pathname === '/api/more') {
+          out = await game.loadMore(store, { postId, now: NOW, offset });
+          for (const d of out.days) d.link = link(d.link);
+          for (const m of out.made) m.link = link(m.link);
         } else if (url.pathname === '/api/desk') {
           const r = await game.makeCommunityDesk(store, api, { userId, username: (userId ?? 'x').replace('t2_', ''), grid: body.grid, now: NOW, offset });
           out = 'error' in r ? { type: 'error', message: r.error, ...(r.postId ? { url: link(r.postId) } : {}) } : { type: 'made', postId: r.postId, url: link(r.postId) };

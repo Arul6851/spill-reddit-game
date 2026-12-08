@@ -2,7 +2,7 @@
 
 The cat knocked the cup over. You have four napkins.
 
-Spill is a daily puzzle that lives in a Reddit post. Everyone in the subreddit gets the same three desks each day, each longer than the last. Drop your napkins, let the coffee run, and see what you saved.
+Spill is a daily puzzle that lives in a Reddit post. Everyone in the subreddit gets the same three desks each day, each longer than the last. Drop your napkins, let the coffee run, and see what you saved. Then move them and spill again: you have six spills to find the layout that saves everything.
 
 ## How to play
 
@@ -10,8 +10,9 @@ Spill is a daily puzzle that lives in a Reddit post. Everyone in the subreddit g
 2. Tap empty tiles to drop your four napkins. Tap a napkin to pick it up again.
 3. Press **Let it spill**. The coffee spreads one tile per step, up, down, left and right. It can't cross napkins or books.
 4. Anything the coffee touches is lost. The laptop is worth 5, the phone 3, the notebook 2 and the cookie 1. Save all 11 for a spotless desk.
+5. Not spotless? You saw where the coffee got through. Move your napkins and spill again. You get six spills per desk.
 
-You get one scored try per desk. After that you can practise as often as you like. Logged-out visitors can practise too.
+Your first spill is the one that counts for the subreddit's laptop and for your streak. The spill that leaves the desk spotless is your result: fewer is better, and the time it took settles ties. Once a desk is spotless, or the six spills are gone, you can practise as often as you like. Logged-out visitors can practise too.
 
 ## Three desks a day
 
@@ -23,11 +24,11 @@ Each daily post holds three desks. A desk opens when you have played the one bef
 | The big desk | 7 by 9 | 5 | 9 steps |
 | The boardroom table | 7 by 11 | 5 | 11 steps |
 
-Every desk scores out of 11, so a perfect day is 33. On the long desks five napkins can be placed in one to four million ways, and only a few hundred of them save everything.
+A perfect day is three spotless desks in three spills. On the long desks five napkins can be placed in one to six million ways, and only a few dozen to a few hundred of them save everything.
 
 ## Every day
 
-- A new post goes up at 00:05 UTC with three new desks. There are 36 checked desks of each size, easiest first. Every one has a layout that saves everything, and that layout is rare.
+- A new post goes up at 00:05 UTC with three new desks. There are 36 checked desks of each size, easiest first. Every one has a layout that saves everything, and that layout is rare. The desks have few books, so the coffee cannot simply be walled in: the napkins have to send it the long way round until it runs out of steps.
 - Some days the cat has a trick: two cups at once, or a second cup that tips over at step 3.
 - Old posts keep their own desk, so a missed day can still be played.
 
@@ -43,12 +44,17 @@ The app posts how the day went under that day's pinned results comment.
 
 ## After you play
 
-- How rare your layout was, out of every possible way to place the napkins.
-- Where you placed among today's players.
-- **Where everyone put napkins**: the desk tinted by how often the subreddit used each tile.
+When a desk is spotless or your six spills are used:
+
+- How many spills it took, with a row of four squares for each spill: filled for each thing that stayed dry.
+- How rare your first layout was, out of every possible way to place the napkins.
+- Where you placed among the players who have finished the desk.
+- **Where everyone put napkins**: the desk tinted by how often the subreddit used each tile on its first spill.
 - **Watch the perfect save**: one layout that saves everything, replayed.
-- **Share my result**: posts your score from your account as a reply under the pinned results comment, with your day total once you have played more than one desk. It never says where your napkins went.
-- **Next**: the day's next desk, and your day total out of 33.
+- **Share my result**: posts your result and its squares from your account as a reply under the pinned results comment. It never says where your napkins went.
+- **Next**: the day's next desk.
+
+None of the hints (where everyone put napkins, the perfect save) is shown while you still have spills left.
 - **More desks**: the desks players have made and the daily posts of the last week, each with how many have played it.
 - Your streak of daily desks shows as your flair in the subreddit, for example `4-day streak`.
 

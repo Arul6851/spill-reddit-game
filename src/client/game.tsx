@@ -3,15 +3,16 @@ import './index.css';
 import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { showLoginPrompt, showToast } from '@devvit/web/client';
-import { betterThanPercent, rowsOf, simulate } from '../shared/engine';
+import { betterThanPercent, POINTS, rowsOf, simulate } from '../shared/engine';
 import type { Outcome } from '../shared/engine';
-import { LEVEL_NAMES } from '../shared/api';
-import type { InitResponse, LevelInit, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
+import { ITEM_ORDER, LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
+import type { Hunt, InitResponse, LevelInit, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
 import { Board, STEP_MS } from './Board';
 import type { BoardMode } from './Board';
 import { C } from './art';
 import { CatFace, catMood } from './CatFace';
-import { dayTotalLine, HINT, headline, levelTitle, playersLine, rarityLine, TAB_NAMES } from './copy';
+import type { CatMood } from './CatFace';
+import { dayLine, HINT, headline, huntHeadline, huntLine, levelTitle, rarityLine, TAB_NAMES, took, word } from './copy';
 import { Editor } from './Editor';
 import { More } from './More';
 import { Sign } from './Sign';
@@ -154,7 +155,7 @@ export const App = () => {
     timers.current.push(window.setTimeout(fn, ms));
   };
 
-  /** Puts desk `i` on screen: its result card if the player has one, else a fresh desk. */
+  /** Puts desk `i` on screen: its result card if the hunt there is over, the desk with the first layout down if it is under way, else a fresh desk. */
   const openLevel = useCallback(
     (i: number, r: ResultPayload | null) => {
       clearTimers();
@@ -163,11 +164,16 @@ export const App = () => {
       setSaveError(null);
       setView('card');
       setAnimate(false);
-      if (r) {
+      if (r && r.hunt.done) {
         setNapkins(r.napkins);
         setShown(r.outcome);
         setPhase('result');
         sound.mood('calm');
+      } else if (r) {
+        setNapkins(r.napkins);
+        setShown(null);
+        setPhase('place');
+        sound.mood('desk');
       } else {
         setNapkins([]);
         setShown(null);
@@ -183,8 +189,8 @@ export const App = () => {
       const rs = data.levels.map((l) => l.result);
       setInit(data);
       setResults(rs);
-      // Open on the first desk the player has not scored yet, or on the last one when all are done.
-      const next = rs.findIndex((r) => !r);
+      // Open on the first desk the player has not finished, or on the last one when all are done.
+      const next = rs.findIndex((r) => !r || !r.hunt.done);
       const start = next === -1 ? rs.length - 1 : next;
       openLevel(start, rs[start] ?? null);
     },
@@ -286,7 +292,9 @@ export const App = () => {
   const canPlace = phase === 'place';
   /** A desk opens once the one before it is done: scored when logged in, practised when not. */
   const isOpen = (i: number) => i === 0 || Boolean(results[i - 1]) || (!init.loggedIn && Boolean(tried[i - 1]));
-  const nextLevel = level + 1 < levels.length && !results[level + 1] ? level + 1 : -1;
+  const nextLevel = level + 1 < levels.length && !results[level + 1]?.hunt.done ? level + 1 : -1;
+  /** Logged in, with spills left on this desk: every spill goes to the server and counts. */
+  const hunting = init.loggedIn && !practice && Boolean(result) && !result?.hunt.done;
 
   const storeResult = (i: number, r: ResultPayload) => setResults((rs) => rs.map((x, k) => (k === i ? r : x)));
 
@@ -339,7 +347,7 @@ export const App = () => {
     setPhase('spill');
     setSaveError(null);
     if (!reducedMotion) spillSounds(desk, o, later);
-    const scored = init.loggedIn && !result && !practice;
+    const scored = init.loggedIn && !practice && (!result || !result.hunt.done);
     const waitForSpill = new Promise((r) => setTimeout(r, reducedMotion ? 0 : desk.steps * STEP_MS + 900));
     if (!scored) {
       await waitForSpill;
@@ -358,9 +366,8 @@ export const App = () => {
     const [out] = await Promise.all([submit, waitForSpill]);
     if (out.type === 'result') {
       storeResult(at, out.result);
-      setNapkins(out.result.napkins);
       setShown((cur) => cur ?? out.result.outcome);
-      outcomeSounds(out.result.outcome);
+      outcomeSounds(o);
     } else {
       setSaveError(out.message);
       outcomeSounds(o);
@@ -376,9 +383,19 @@ export const App = () => {
     const out = await submitLayout(napkins, level);
     if (out.type === 'result') {
       setSaveError(null);
-      showOfficial(out.result);
+      storeResult(level, out.result);
     } else setSaveError(out.message);
     busy.current = false;
+  };
+
+  /** Another spill at the same desk: the napkins stay where they were, ready to move. */
+  const tryAgain = () => {
+    sound.play('tap');
+    sound.mood('desk');
+    setShown(null);
+    setAnimate(false);
+    setView('card');
+    setPhase('place');
   };
 
   const practiceAgain = () => {
@@ -449,7 +466,8 @@ export const App = () => {
   else if (shown && view !== 'heat') mode = { kind: 'spill', wetAt: shown.wetAt, animate, lost: shown.lost, saved: shown.saved };
   const boardNapkins = view === 'heat' ? [] : napkins;
 
-  const showHint = init.firstVisit && level === 0 && !practice && (phase === 'intro' || phase === 'place' || phase === 'spill');
+  // The one line of help shows before a new player's very first spill.
+  const showHint = init.firstVisit && level === 0 && !practice && !result && (phase === 'intro' || phase === 'place' || phase === 'spill');
   const trick = trickLine(desk);
   const isPractice = practice || !init.loggedIn;
   const settled = phase === 'result';
@@ -485,7 +503,7 @@ export const App = () => {
         {!settled && (
           <div className="mt-1.5 flex items-start justify-between gap-3">
             <p className="min-w-0 pt-0.5 text-[14px] leading-snug opacity-80">
-              Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
+              {hunting && result ? `Spill ${result.hunt.spills + 1} of ${MAX_SPILLS}. ` : ''}Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
             </p>
             <Pips total={desk.napkins} left={desk.napkins - napkins.length} pulse={pulse} dim={phase === 'spill'} />
           </div>
@@ -520,7 +538,7 @@ export const App = () => {
       )}
 
       {phase === 'result' && shown && view === 'card' ? (
-        isPractice || !result ? (
+        isPractice || !result || saveError ? (
           <PracticeCard
             outcome={shown}
             level={current}
@@ -536,13 +554,25 @@ export const App = () => {
             onPractice={practiceAgain}
             onBack={back}
           />
+        ) : !result.hunt.done ? (
+          <HuntCard
+            outcome={shown}
+            level={current}
+            hunt={result.hunt}
+            next={next}
+            onAgain={tryAgain}
+            onMore={() => {
+              sound.play('tap');
+              setPhase('more');
+            }}
+          />
         ) : (
           <ResultCard
             result={result}
             first={level === 0}
             isToday={isToday}
             napkinsPerDesk={desk.napkins}
-            dayTotal={dayTotalLine(results)}
+            dayTotal={dayLine(results)}
             next={next}
             sharing={sharing}
             makeLabel={makeLabel}
@@ -651,12 +681,25 @@ function LevelTab(props: { index: number; rows: number; result: ResultPayload | 
   const { index, rows, result: r } = props;
   const name = TAB_NAMES[index] ?? `Desk ${index + 1}`;
   const tall = 6 + rows;
-  const label = r ? `${name}: ${r.outcome.score} of ${r.outcome.maxScore}` : props.open ? name : `${name}: finish the desk before it first`;
+  const h = r?.hunt;
+  // The badge: the spill that left the desk spotless, a cross if none did, or the spills used so far.
+  const label = !h
+    ? props.open
+      ? name
+      : `${name}: play the desk before it first`
+    : h.solvedAt
+      ? `${name}: spotless in ${h.solvedAt} ${h.solvedAt === 1 ? 'spill' : 'spills'}`
+      : h.done
+        ? `${name}: not spotless after ${h.spills} spills`
+        : `${name}: ${MAX_SPILLS - h.spills} spills left`;
   return (
     <button type="button" role="tab" aria-selected={props.selected} aria-label={label} className="level-tab" disabled={!props.open} onClick={props.onPick}>
-      {r ? (
-        <span className="display grid h-[21px] min-w-[20px] shrink-0 place-items-center rounded-[7px] px-1 text-[13px] leading-none text-napkin" style={{ background: r.outcome.laptopSaved ? C.saved : C.lost }}>
-          {r.outcome.score}
+      {h ? (
+        <span
+          className="display grid h-[21px] min-w-[20px] shrink-0 place-items-center rounded-[7px] px-1 text-[13px] leading-none"
+          style={h.done ? { background: h.solvedAt ? C.saved : C.lost, color: C.napkin } : { background: C.napkin, color: C.ink, boxShadow: `inset 0 0 0 1.8px ${C.ink}` }}
+        >
+          {h.solvedAt ?? (h.done ? 'X' : h.spills)}
         </span>
       ) : (
         <svg width="14" height="20" viewBox="0 0 14 20" aria-hidden="true">
@@ -685,9 +728,9 @@ function Pips({ total, left, pulse, dim }: { total: number; left: number; pulse:
   );
 }
 
-function Score({ score, max }: { score: number; max: number }) {
+function Score({ score, max, unit }: { score: number; max: number; unit?: string }) {
   return (
-    <p className="display shrink-0 leading-none" aria-label={`${score} of ${max}`}>
+    <p className="display shrink-0 leading-none" aria-label={`${score} of ${max}${unit ? ` ${unit}` : ''}`}>
       <span className="text-[44px]">{score}</span>
       <span className="text-[21px]"> of {max}</span>
     </p>
@@ -697,12 +740,67 @@ function Score({ score, max }: { score: number; max: number }) {
 type Next = { name: string; go: () => void } | null;
 
 /** The result in a line, and the cat's face saying the same thing. */
-function Headline({ outcome }: { outcome: Outcome }) {
+function Headline({ text, mood }: { text: string; mood: CatMood }) {
   return (
     <div className="flex items-center gap-3">
-      <h2 className="display min-w-0 flex-1 text-[19px] leading-[1.22]">{headline(outcome)}</h2>
-      <CatFace mood={catMood(outcome)} />
+      <h2 className="display min-w-0 flex-1 text-[19px] leading-[1.22]">{text}</h2>
+      <CatFace mood={mood} />
     </div>
+  );
+}
+
+const rowScore = (row: string) => [...row].reduce((n, ch) => n + (POINTS[ch] ?? 0), 0);
+
+/** One row of four squares per spill: filled for a thing that stayed dry, in the order laptop, phone, notebook, cookie. */
+function Squares({ rows }: { rows: string[] }) {
+  const said = rows.map((row, i) => `spill ${i + 1} saved ${rowScore(row)}`).join(', ');
+  return (
+    <div className="grid shrink-0 gap-[3px]" role="img" aria-label={`What each spill saved: ${said}`}>
+      {rows.map((row, i) => (
+        <div key={i} className="squares-row flex gap-[3px]">
+          {ITEM_ORDER.map((ch) => (
+            <span key={ch} className="h-[12px] w-[12px] rounded-[3.5px]" style={row.includes(ch) ? { background: C.saved } : { boxShadow: `inset 0 0 0 2px ${C.lost}`, opacity: 0.6 }} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** After a spill that left something wet, with spills to spare: what it saved, and another go. */
+function HuntCard(props: { outcome: Outcome; level: LevelInit; hunt: Hunt; next: Next; onAgain: () => void; onMore: () => void }) {
+  const o = props.outcome;
+  const { hist, total, bestCount } = props.level.odds;
+  const left = MAX_SPILLS - props.hunt.spills;
+  return (
+    <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-2 pt-3.5" aria-live="polite">
+      <Headline text={headline(o)} mood={catMood(o)} />
+      <div className="mt-2 flex items-center gap-3.5">
+        <Score score={o.score} max={o.maxScore} />
+        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.level.desk.napkins)}</p>
+      </div>
+      <div className="mt-2.5 flex items-center gap-3">
+        <Squares rows={props.hunt.rows} />
+        <p className="display text-[16px] leading-snug">
+          {left === 1 ? 'One spill left to save everything.' : `${word(left).replace(/^./, (c) => c.toUpperCase())} spills left to save everything.`}
+        </p>
+      </div>
+      <div className={`mt-3 grid gap-2.5 ${props.next ? 'grid-cols-2' : ''}`}>
+        {props.next && (
+          <button className="btn btn-secondary text-[15px] leading-tight" onClick={props.next.go}>
+            Next: {props.next.name}
+          </button>
+        )}
+        <button className="btn btn-primary text-[16px]" onClick={props.onAgain}>
+          Spill again
+        </button>
+      </div>
+      <div className="flex justify-center">
+        <button className="btn-quiet text-[14.5px]" onClick={props.onMore}>
+          More desks
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -728,6 +826,8 @@ function ResultCard(props: {
 }) {
   const { result: r, next } = props;
   const o = r.outcome;
+  const h = r.hunt;
+  const first = rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk);
   const shareButton = (primary: boolean) => (
     <button className={`btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-card`} onClick={props.onShare} disabled={r.shared || props.sharing}>
       {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share my result'}
@@ -735,12 +835,16 @@ function ResultCard(props: {
   );
   return (
     <section className="sheet result-card max-h-[calc(100dvh-108px)] overflow-y-auto rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
-      <Headline outcome={o} />
+      <Headline text={huntHeadline(h)} mood={h.solvedAt ? 'furious' : 'smug'} />
       <div className="mt-2 flex items-center gap-3.5">
-        <Score score={o.score} max={o.maxScore} />
-        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk)}</p>
+        {h.solvedAt ? <Score score={h.solvedAt} max={MAX_SPILLS} unit="spills" /> : <Score score={Math.max(...h.rows.map(rowScore))} max={o.maxScore} />}
+        <Squares rows={h.rows} />
+        <p className="text-[13.5px] leading-snug">{h.solvedAt === 1 ? first : `Your first spill saved ${o.score} of ${o.maxScore}. ${first}`}</p>
       </div>
-      <p className="mt-1.5 text-[14.5px] leading-snug">{playersLine(r.today, props.isToday)}</p>
+      <p className="mt-1.5 text-[14.5px] leading-snug">
+        {huntLine(h, props.isToday)}
+        {h.solvedAt && h.solvedAt > 1 && h.ms ? `. It took ${took(h.ms)}.` : ''}
+      </p>
       {props.first ? (
         <>
           <div className="mt-2.5">
@@ -830,7 +934,7 @@ function PracticeCard(props: {
   const { hist, total, bestCount } = props.level.odds;
   return (
     <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-4 pt-3.5" aria-live="polite">
-      <Headline outcome={o} />
+      <Headline text={headline(o)} mood={catMood(o)} />
       <div className="mt-2 flex items-center gap-3.5">
         <Score score={o.score} max={o.maxScore} />
         <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.level.desk.napkins)}</p>

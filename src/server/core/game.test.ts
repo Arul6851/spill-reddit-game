@@ -297,9 +297,8 @@ void test('a daily post holds three desks that open in order', async () => {
   const results = after.levels.map((l) => l.result);
   assert.deepEqual(results.map((r) => r?.outcome.score), [0, 11, 0]);
   const post = await getPost(store, 't3_old', 1);
-  assert.equal(shareText(post, 0, [results[0]!, null, null]), 'Day 1: saved 0 of 11, better than 0% of layouts. The cat got the laptop.');
-  assert.equal(shareText(post, 1, results), `Day 1, the big desk: saved 11 of 11, better than ${results[1]!.rarity.betterThan}% of layouts. Laptop survived. Day total: 11 of 33.`);
-  assert.equal(shareText(post, 2, results).startsWith('Day 1, the boardroom table: saved 0 of 11'), true);
+  // The big desk was solved on its first spill, so its hunt is over and it can be shared.
+  assert.equal(shareText(post, 1, results), `Day 1, the big desk: spotless on the first spill. One of only ${big.bestCount} layouts that save everything.\n\n    ■■■■`);
 });
 
 void test('the list of other desks: earlier days and player desks, newest first', async () => {
@@ -329,4 +328,61 @@ void test('the list of other desks: earlier days and player desks, newest first'
   await loadInit(store, { postId: 't3_older', userId: undefined, username: null, now: DAY1 + DAY, offset: 0 });
   const after = await loadMore(store, { postId: d2.postId!, now: DAY1 + DAY, offset: 0 });
   assert.deepEqual(after.made.map((m) => m.author).sort(), ['early', 'maker']);
+});
+
+void test('the hunt: six spills at most to find the perfect save, and the answer only at the end', async () => {
+  const store = memoryStore();
+  const at = { postId: 't3_a', userId: 't2_u1', offset: 0 };
+  const first = await submitAttempt(store, { ...at, napkins: [], now: DAY1 });
+  assert.ok(!('error' in first));
+  assert.deepEqual({ ...first.hunt }, { spills: 1, solvedAt: null, done: false, rows: [''], ms: null, finished: 0, rank: 0, beatPercent: 0 });
+  // No hints while the hunt is on: not the perfect save, not where everyone put napkins.
+  assert.deepEqual(first.bestLayout, []);
+  assert.deepEqual(first.heat, []);
+  const mid = await loadInit(store, { ...at, username: 'one', now: DAY1 });
+  assert.equal(JSON.stringify(mid).includes(JSON.stringify(desk1.bestLayout)), false);
+
+  // A second spill is a try at the perfect save. The scored attempt, the counts and the record stay.
+  const laptopOnly = desk1.bestLayout.slice(0, 3);
+  const second = await submitAttempt(store, { ...at, napkins: laptopOnly, now: DAY1 + 30_000 });
+  assert.ok(!('error' in second));
+  assert.equal(second.hunt.spills, 2);
+  assert.equal(second.hunt.rows.length, 2);
+  assert.deepEqual(second.napkins, []);
+  assert.equal(second.outcome.score, 0);
+  assert.equal(second.today.players, 1);
+  assert.equal(second.record.plays, 1);
+
+  const third = await submitAttempt(store, { ...at, napkins: desk1.bestLayout, now: DAY1 + 90_000 });
+  assert.ok(!('error' in third));
+  assert.deepEqual({ ...third.hunt, rows: third.hunt.rows.slice(-1) }, { spills: 3, solvedAt: 3, done: true, rows: ['LPNC'], ms: 90_000, finished: 1, rank: 1, beatPercent: 0 });
+  assert.deepEqual(third.bestLayout, desk1.bestLayout);
+  assert.equal(third.heat.length, 49);
+  // Once it is solved, more spills change nothing.
+  const fourth = await submitAttempt(store, { ...at, napkins: [], now: DAY1 + 99_000 });
+  assert.ok(!('error' in fourth));
+  assert.equal(fourth.hunt.spills, 3);
+
+  // Another player uses all six without finding it.
+  let last = null;
+  for (let i = 0; i < 7; i++) last = await submitAttempt(store, { ...at, userId: 't2_u2', napkins: [], now: DAY1 + i * 1000 });
+  assert.ok(last && !('error' in last));
+  assert.deepEqual({ ...last.hunt, rows: [] }, { spills: 6, solvedAt: null, done: true, rows: [], ms: null, finished: 2, rank: 2, beatPercent: 0 });
+  assert.equal(last.hunt.rows.length, 6);
+  assert.deepEqual(last.bestLayout, desk1.bestLayout);
+  const mine = await loadInit(store, { ...at, username: 'one', now: DAY1 + DAY });
+  assert.equal(mine.levels[0]?.result?.hunt.beatPercent, 100);
+
+  const post = await getPost(store, 't3_a', 1);
+  const results = [mine.levels[0]!.result, null, null];
+  assert.equal(shareText(post, 0, results).split('\n')[0], 'Day 1: spotless in 3 of 6 spills. First spill: 0 of 11, better than 0% of layouts.');
+  assert.deepEqual(shareText(post, 0, results).split('\n').slice(2).map((l) => l.trim()).slice(0, 1).concat(shareText(post, 0, results).split('\n').slice(-1).map((l) => l.trim())), ['□□□□', '■■■■']);
+  assert.equal(shareText(post, 0, [last, null, null]).split('\n')[0], 'Day 1: 6 spills, and the cat still won. First spill: 0 of 11, better than 0% of layouts.');
+
+  // An attempt from before the hunt existed is one spill, with five left.
+  await store.hSet(keys.attempt(desk1.id, 't2_old'), { data: JSON.stringify({ napkins: [], score: 0, laptopSaved: false, betterThan: 0, time: DAY1 }) });
+  const old = await submitAttempt(store, { ...at, userId: 't2_old', napkins: [], now: DAY1 + 5000 });
+  assert.ok(!('error' in old));
+  assert.equal(old.hunt.spills, 2);
+  assert.equal(old.hunt.rows.length, 2);
 });

@@ -80,6 +80,7 @@ api.post('/share', async (c) => {
     const init = await loadInit(redis, { postId, userId, username: null, now: Date.now(), offset });
     const mine = init.levels[level];
     if (!mine?.result) return c.json<ShareResponse>({ type: 'error', message: 'Spill first, then share.' }, 400);
+    if (!mine.result.hunt.done) return c.json<ShareResponse>({ type: 'error', message: 'Finish this desk first, then share.' }, 400);
     if (mine.result.shared) return c.json<ShareResponse>({ type: 'shared' });
     const api = redditApi();
     const pinned = await ensurePinnedComment(redis, api, postId, resultsCommentText(post));

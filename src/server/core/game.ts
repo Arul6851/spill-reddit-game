@@ -1,6 +1,7 @@
 import { betterThanPercent, checkPlayerDesk, isValidLayout, MAX_SCORE, simulate } from '../../shared/engine.ts';
-import { LEVEL_NAMES } from '../../shared/api.ts';
+import { ITEM_ORDER, LEVEL_NAMES, MAX_SPILLS } from '../../shared/api.ts';
 import type {
+  Hunt,
   InitResponse,
   LevelInit,
   MoreResponse,
@@ -45,6 +46,8 @@ export const keys = {
   attempt: (deskId: string, userId: string) => `attempt:${deskId}:${userId}`,
   stats: (deskId: string) => `stats:${deskId}`,
   heat: (deskId: string) => `heat:${deskId}`,
+  /** How the hunts on a desk ended: s1 to s6 for the spill that solved it, x for never. */
+  hunt: (deskId: string) => `hunt:${deskId}`,
   user: (userId: string) => `user:${userId}`,
   office: 'office',
   dailyPost: (day: number) => `daily:day:${day}`,
@@ -144,32 +147,78 @@ export function todayStats(stats: Record<string, string> | undefined, score: num
   };
 }
 
-async function readAttempt(store: Store, deskId: string, userId: string): Promise<{ attempt: Attempt; shared: boolean } | null> {
+/** A player's attempt on a desk: the first spill, and the hash that also holds the hunt's later spills. */
+type Mine = { attempt: Attempt; shared: boolean; raw: Record<string, string> };
+
+async function readAttempt(store: Store, deskId: string, userId: string): Promise<Mine | null> {
   const h = await store.hGetAll(keys.attempt(deskId, userId));
   if (!h || !h.data) return null;
-  return { attempt: JSON.parse(h.data) as Attempt, shared: h.shared === '1' };
+  return { attempt: JSON.parse(h.data) as Attempt, shared: h.shared === '1', raw: h };
+}
+
+/** The letters of what a spill saved, in the order of the result squares. */
+const rowOf = (saved: string[]): string => ITEM_ORDER.filter((ch) => saved.includes(ch)).join('');
+
+/**
+ * Where a player's hunt stands. An attempt from before the hunt existed has no spill count:
+ * it is one spill, solved if that spill saved everything.
+ */
+function huntState(mine: Mine, firstRow: string, firstPerfect: boolean): Pick<Hunt, 'spills' | 'solvedAt' | 'done' | 'rows' | 'ms'> {
+  const spills = Math.max(1, num(mine.raw.spills));
+  let rows: string[] = [];
+  try {
+    const parsed: unknown = mine.raw.rows ? JSON.parse(mine.raw.rows) : [];
+    if (Array.isArray(parsed)) rows = parsed.filter((r): r is string => typeof r === 'string');
+  } catch {
+    rows = [];
+  }
+  if (rows.length === 0) rows = [firstRow];
+  const solvedAt = mine.raw.solvedAt ? num(mine.raw.solvedAt) : firstPerfect ? 1 : null;
+  return { spills, solvedAt, done: solvedAt !== null || spills >= MAX_SPILLS, rows, ms: solvedAt === null ? null : num(mine.raw.ms) };
+}
+
+/** A finished hunt's place among all finished hunts on the desk: fewer spills is better, never solving is last. */
+function huntRank(stats: Record<string, string> | undefined, solvedAt: number | null): Pick<Hunt, 'finished' | 'rank' | 'beatPercent'> {
+  const s = stats ?? {};
+  const mine = solvedAt ?? MAX_SPILLS + 1;
+  let finished = 0;
+  let better = 0;
+  let worse = 0;
+  for (let n = 1; n <= MAX_SPILLS + 1; n++) {
+    const count = num(n > MAX_SPILLS ? s.x : s['s' + n]);
+    finished += count;
+    if (n < mine) better += count;
+    else if (n > mine) worse += count;
+  }
+  return { finished, rank: 1 + better, beatPercent: finished > 1 ? Math.round((100 * worse) / (finished - 1)) : 0 };
 }
 
 /** What a caller has already read, so a post with three desks does not read it three times. */
 type Known = { stats?: Record<string, string>; sign?: Sign; user?: Record<string, string> | undefined };
 
-async function buildResult(store: Store, desk: Desk, attempt: Attempt, shared: boolean, userId: string, today: number, known: Known = {}): Promise<ResultPayload> {
+async function buildResult(store: Store, desk: Desk, mine: Mine, userId: string, today: number, known: Known = {}): Promise<ResultPayload> {
+  const { attempt, shared } = mine;
   const outcome = simulate(desk, attempt.napkins);
-  const [stats, heatHash, sign, user] = await Promise.all([
+  const state = huntState(mine, rowOf(outcome.saved), outcome.score === outcome.maxScore);
+  // Where everyone put napkins and the perfect save are hints, so they wait until the hunt is over.
+  const [stats, heatHash, sign, user, huntStats] = await Promise.all([
     known.stats ?? store.hGetAll(keys.stats(desk.id)),
-    store.hGetAll(keys.heat(desk.id)),
+    state.done ? store.hGetAll(keys.heat(desk.id)) : Promise.resolve(undefined),
     known.sign ?? readSign(store),
     known.user ?? store.hGetAll(keys.user(userId)),
+    state.done ? store.hGetAll(keys.hunt(desk.id)) : Promise.resolve(undefined),
   ]);
   const heat: number[] = [];
-  for (let t = 0; t < desk.grid.length; t++) heat.push(num(heatHash?.[String(t)]));
+  if (state.done) for (let t = 0; t < desk.grid.length; t++) heat.push(num(heatHash?.[String(t)]));
+  const place = state.done ? huntRank(huntStats, state.solvedAt) : { finished: 0, rank: 0, beatPercent: 0 };
   return {
     outcome,
     napkins: attempt.napkins,
     rarity: { betterThan: attempt.betterThan, bestCount: desk.bestCount, total: desk.total },
     today: todayStats(stats, outcome.score),
+    hunt: { ...state, ...place },
     heat,
-    bestLayout: desk.bestLayout,
+    bestLayout: state.done ? desk.bestLayout : [],
     hist: desk.hist,
     sign,
     record: toRecord(user, today) ?? { plays: 0, laptopsSaved: 0, perfects: 0, streak: 0, bestStreak: 0, avgBetterThan: 0 },
@@ -213,7 +262,7 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
         odds: { hist: desk.hist, total: desk.total, bestCount: desk.bestCount },
         players: general.players,
         laptopPercent: general.laptopPercent,
-        result: mine && userId ? await buildResult(store, desk, mine.attempt, mine.shared, userId, today, { stats, sign, user }) : null,
+        result: mine && userId ? await buildResult(store, desk, mine, userId, today, { stats, sign, user }) : null,
       };
     })
   );
@@ -266,18 +315,47 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
     betterThan: betterThanPercent(desk.hist, desk.total, outcome.score),
     time: input.now,
   };
-  const won = await store.hSetNX(keys.attempt(desk.id, input.userId), 'data', JSON.stringify(attempt));
+  const attemptKey = keys.attempt(desk.id, input.userId);
+  const perfect = outcome.score === outcome.maxScore;
+  const won = await store.hSetNX(attemptKey, 'data', JSON.stringify(attempt));
   if (!won) {
+    // Not the first spill: it is one more try at the perfect save. Only the hunt changes.
     const mine = await readAttempt(store, desk.id, input.userId);
-    if (mine) return buildResult(store, desk, mine.attempt, mine.shared, input.userId, today);
+    if (mine) {
+      const first = simulate(desk, mine.attempt.napkins);
+      const state = huntState(mine, rowOf(first.saved), first.score === first.maxScore);
+      if (state.done) return buildResult(store, desk, mine, input.userId, today);
+      await store.hSetNX(attemptKey, 'spills', '1');
+      const spills = await store.hIncrBy(attemptKey, 'spills', 1);
+      // Two requests at once can both pass the check above. The count settles which is one too many.
+      if (spills <= MAX_SPILLS) {
+        const update: Record<string, string> = { rows: JSON.stringify([...state.rows, rowOf(outcome.saved)]) };
+        if (perfect) {
+          update.solvedAt = String(spills);
+          update.ms = String(Math.max(0, input.now - mine.attempt.time));
+        }
+        await store.hSet(attemptKey, update);
+        if (perfect) await store.hIncrBy(keys.hunt(desk.id), 's' + spills, 1);
+        else if (spills === MAX_SPILLS) await store.hIncrBy(keys.hunt(desk.id), 'x', 1);
+      }
+      const after = await readAttempt(store, desk.id, input.userId);
+      return buildResult(store, desk, after ?? mine, input.userId, today);
+    }
   }
 
-  const perfect = outcome.score === outcome.maxScore;
+  // The first spill: the scored one.
+  const firstSpill: Record<string, string> = { spills: '1', rows: JSON.stringify([rowOf(outcome.saved)]) };
+  if (perfect) {
+    firstSpill.solvedAt = '1';
+    firstSpill.ms = '0';
+  }
   const statsKey = keys.stats(desk.id);
   const writes: Promise<unknown>[] = [
+    store.hSet(attemptKey, firstSpill),
     store.hIncrBy(statsKey, 'played', 1),
     store.hIncrBy(statsKey, 's' + outcome.score, 1),
   ];
+  if (perfect) writes.push(store.hIncrBy(keys.hunt(desk.id), 's1', 1));
   if (outcome.laptopSaved) writes.push(store.hIncrBy(statsKey, 'laptopSaved', 1));
   if (perfect) writes.push(store.hIncrBy(statsKey, 'perfect', 1));
   for (const t of napkins) writes.push(store.hIncrBy(keys.heat(desk.id), String(t), 1));
@@ -285,7 +363,7 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
   writes.push(updateRecord(store, input.userId, attempt, perfect, post.kind === 'daily' && post.day === today && level === 0 ? today : null));
   await Promise.all(writes);
 
-  return buildResult(store, desk, attempt, false, input.userId, today);
+  return buildResult(store, desk, { attempt, shared: false, raw: { ...firstSpill, data: '' } }, input.userId, today);
 }
 
 async function updateRecord(store: Store, userId: string, a: Attempt, perfect: boolean, dailyDay: number | null): Promise<void> {
@@ -350,19 +428,26 @@ export async function loadMore(store: Store, input: { postId: string; now: numbe
 }
 
 /**
- * The share line for one desk of a post. It never says where the napkins went.
- * `results` holds the player's result on every desk of the post, null where there is none yet.
- * With more than one desk done it ends with the day total.
+ * The share reply for one desk of a post, written once its hunt is over: a line of words, then a
+ * row of squares per spill, filled for each thing that stayed dry (laptop, phone, notebook,
+ * cookie). It never says where the napkins went. `results` holds the player's result on every
+ * desk of the post, null where there is none yet.
  */
 export function shareText(post: PostInfo, level: number, results: (ResultPayload | null)[]): string {
   const r = results[level];
   if (!r) return '';
-  const laptop = r.outcome.laptopSaved ? 'Laptop survived.' : 'The cat got the laptop.';
+  const h = r.hunt;
   const where = level > 0 ? `${postLabel(post)}, ${LEVEL_NAMES[level] ?? 'another desk'}` : postLabel(post);
-  const done = results.filter((x): x is ResultPayload => x !== null);
-  const sum = (f: (x: ResultPayload) => number) => done.reduce((n, x) => n + f(x), 0);
-  const total = done.length > 1 ? ` Day total: ${sum((x) => x.outcome.score)} of ${sum((x) => x.outcome.maxScore)}.` : '';
-  return `${where}: saved ${r.outcome.score} of ${r.outcome.maxScore}, better than ${r.rarity.betterThan}% of layouts. ${laptop}${total}`;
+  const first = `First spill: ${r.outcome.score} of ${r.outcome.maxScore}, better than ${r.rarity.betterThan}% of layouts.`;
+  let line: string;
+  if (h.solvedAt === 1) line = `${where}: spotless on the first spill. ${r.rarity.bestCount === 1 ? 'The only layout' : `One of only ${r.rarity.bestCount} layouts`} that ${r.rarity.bestCount === 1 ? 'saves' : 'save'} everything.`;
+  else if (h.solvedAt) line = `${where}: spotless in ${h.solvedAt} of ${MAX_SPILLS} spills. ${first}`;
+  else line = `${where}: ${h.spills} spills, and the cat still won. ${first}`;
+  const finished = results.filter((x) => x?.hunt.done).length;
+  const solved = results.filter((x) => x?.hunt.solvedAt).length;
+  const day = finished > 1 ? ` Desks left spotless: ${solved} of ${results.length}.` : '';
+  const squares = h.rows.map((row) => '    ' + ITEM_ORDER.map((ch) => (row.includes(ch) ? '■' : '□')).join('')).join('\n');
+  return `${line}${day}\n\n${squares}`;
 }
 
 /** Records that the player shared this result, after the reply was posted. */

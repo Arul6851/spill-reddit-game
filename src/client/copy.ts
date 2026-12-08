@@ -1,7 +1,7 @@
 // UI copy from section 6 of the brief, plus the small helpers that fill it in.
 import type { Outcome } from '../shared/engine';
 import { LEVEL_NAMES } from '../shared/api';
-import type { TodayStats } from '../shared/api';
+import type { Hunt, TodayStats } from '../shared/api';
 
 const NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
 const ORDER = ['L', 'P', 'N', 'C'];
@@ -61,16 +61,38 @@ export function levelTitle(d: { kind: 'daily' | 'community'; author: string | nu
 /** The three desks as tabs. */
 export const TAB_NAMES = ['Your desk', 'Big desk', 'Boardroom'];
 
-/** "Day total so far: 19 of 22 on two desks." Null until a second desk is done. */
-export function dayTotalLine(results: ({ outcome: Outcome } | null)[]): string | null {
-  const done = results.filter((r) => r !== null);
-  if (done.length < 2) return null;
-  const score = done.reduce((n, r) => n + r.outcome.score, 0);
-  const max = done.reduce((n, r) => n + r.outcome.maxScore, 0);
-  if (done.length < results.length) return `Day total so far: ${score} of ${max} on ${word(done.length)} desks.`;
-  return score === max ? `Day total: ${score} of ${max}. Spotless on all ${word(done.length)} desks.` : `Day total: ${score} of ${max} on all ${word(done.length)} desks.`;
+/** The headline once a desk's hunt for the perfect save is over. */
+export function huntHeadline(h: Hunt): string {
+  if (h.solvedAt === 1) return 'Spotless on the first spill. The cat is furious.';
+  if (h.solvedAt) return `Spotless in ${word(h.solvedAt)} spills. The cat is furious.`;
+  return `${cap(word(h.spills))} spills, and the cat still won.`;
 }
 
-export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books.";
+/** "2 min 5 s": the time between the first spill and the one that saved everything. */
+export function took(ms: number): string {
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
+/** Where a finished hunt stands among the players who have finished the same desk. Fewer spills is better. */
+export function huntLine(h: Hunt, today: boolean): string {
+  const when = today ? ' today' : '';
+  if (h.finished <= 1) return 'First to finish this desk';
+  if (h.finished < 10) return `${ordinal(h.rank)} of ${h.finished} players${when}`;
+  return `Fewer spills than ${h.beatPercent}% of ${fmt(h.finished)} players${when}`;
+}
+
+/** "Spotless on two of three desks, in 9 spills." Null until a second desk is finished. */
+export function dayLine(results: ({ hunt: Hunt } | null)[]): string | null {
+  const done = results.flatMap((r) => (r && r.hunt.done ? [r.hunt] : []));
+  if (done.length < 2) return null;
+  const solved = done.filter((h) => h.solvedAt).length;
+  const spills = done.reduce((n, h) => n + h.spills, 0);
+  if (done.length < results.length) return `So far: spotless on ${word(solved)} of ${word(done.length)} desks, in ${spills} spills.`;
+  if (solved === done.length) return `A spotless day: all ${word(solved)} desks, in ${spills} spills.`;
+  return `The day: spotless on ${word(solved)} of ${word(done.length)} desks, in ${spills} spills.`;
+}
+
+export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books. Save everything in six spills or fewer.";
 export const PITCH = 'The cat knocked the cup over. You have four napkins.';
 export const signLine = (n: number) => `Days since the cat got the laptop: ${n}`;

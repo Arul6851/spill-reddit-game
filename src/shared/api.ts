@@ -34,6 +34,33 @@ export type TodayStats = {
   laptopPercent: number;
 };
 
+/** A desk gives this many spills to find the layout that saves everything. */
+export const MAX_SPILLS = 6;
+
+/** The order of the four things in a row of result squares: laptop, phone, notebook, cookie. */
+export const ITEM_ORDER = ['L', 'P', 'N', 'C'] as const;
+
+/**
+ * The hunt for the perfect save on one desk. The first spill is the scored one: it counts for the
+ * sign, the streak and the ranks. The player may then spill again, up to MAX_SPILLS in all.
+ */
+export type Hunt = {
+  /** Spills used so far, the first included. */
+  spills: number;
+  /** The number of the spill that saved everything, or null if none has yet. */
+  solvedAt: number | null;
+  /** True once the desk is solved or the spills are used up. Only then is the answer sent. */
+  done: boolean;
+  /** One entry per spill: the letters of what stayed dry, in ITEM_ORDER. */
+  rows: string[];
+  /** Milliseconds from the first spill to the one that saved everything. */
+  ms: number | null;
+  /** Players who have finished this desk's hunt, the player's place among them and the percent of the others beaten. Zero until done. */
+  finished: number;
+  rank: number;
+  beatPercent: number;
+};
+
 /** Everything the result card needs. Only sent after a scored attempt. */
 export type ResultPayload = {
   outcome: Outcome;
@@ -47,9 +74,10 @@ export type ResultPayload = {
     total: number;
   };
   today: TodayStats;
-  /** heat[tile] = napkins placed on that tile by every player. */
+  hunt: Hunt;
+  /** heat[tile] = napkins placed on that tile by every player's first spill. Empty until the hunt is done. */
   heat: number[];
-  /** One layout that saves everything. */
+  /** One layout that saves everything. Empty until the hunt is done. */
   bestLayout: number[];
   hist: number[];
   sign: Sign;

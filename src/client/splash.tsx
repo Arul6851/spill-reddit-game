@@ -4,7 +4,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
-import { LEVEL_NAMES } from '../shared/api';
+import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
 import type { InitResponse } from '../shared/api';
 import { C, Cup, Laptop, Paw } from './art';
 import { deskTitle, PITCH, word } from './copy';
@@ -73,27 +73,36 @@ export const Splash = () => {
 
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
 
-  // A daily post has three desks. The button leads to the next one the player has not scored.
+  // A daily post has three desks, each a hunt for the perfect save. The button leads to the first one not finished.
   const levels = data?.levels ?? [];
-  const done = levels.flatMap((l) => (l.result ? [l.result.outcome] : []));
-  const next = levels.findIndex((l) => !l.result);
-  const left = levels.length - done.length;
+  const hunts = levels.map((l) => l.result?.hunt ?? null);
+  const many = levels.length > 1;
+  const next = hunts.findIndex((h) => !h || !h.done);
+  const solved = hunts.filter((h) => h?.solvedAt).length;
   const isToday = data?.kind === 'daily' && data.day >= data.today;
+  const today = isToday ? ' today' : '';
   let label = 'Play';
   let line = '';
-  if (done.length > 0) {
-    label = left === 0 ? (levels.length > 1 ? 'See your results' : 'See your result') : `Play ${LEVEL_NAMES[next] ?? 'the next desk'}`;
-    const score = done.reduce((n, o) => n + o.score, 0);
-    const max = done.reduce((n, o) => n + o.maxScore, 0);
-    line = `You saved ${score} of ${max}${isToday ? ' today' : ''}.`;
-    if (left > 0) line += ` ${word(left).replace(/^./, (c) => c.toUpperCase())} more ${left === 1 ? 'desk' : 'desks'} to go.`;
-    else if (isToday) line += ` Next ${levels.length > 1 ? 'desks' : 'desk'} in ${untilNext()}.`;
+  if (hunts.some(Boolean)) {
+    const here = hunts[next] ?? null;
+    const name = LEVEL_NAMES[next] ?? 'the next desk';
+    if (next === -1) {
+      label = many ? 'See your results' : 'See your result';
+      const only = hunts[0]?.solvedAt;
+      line = many ? `Spotless on ${solved} of ${levels.length} desks${today}.` : only ? `Spotless in ${only} ${only === 1 ? 'spill' : 'spills'}.` : 'The cat won this one.';
+      if (isToday) line += ` Next ${many ? 'desks' : 'desk'} in ${untilNext()}.`;
+    } else if (here) {
+      const left = MAX_SPILLS - here.spills;
+      label = many ? `Back to ${name}` : 'Spill again';
+      line = `${word(left).replace(/^./, (c) => c.toUpperCase())} ${left === 1 ? 'spill' : 'spills'} left to save everything.`;
+    } else {
+      label = `Play ${name}`;
+      line = `${solved} of ${levels.length} desks spotless so far${today}.`;
+    }
   } else if (data) {
-    const first = levels[0];
-    const players = first?.players ?? 0;
-    const tried = players > 0 ? `${players} ${players === 1 ? 'player' : 'players'} so far, ${first?.laptopPercent ?? 0}% saved the laptop.` : '';
-    if (levels.length > 1) line = tried ? `Three desks${isToday ? ' today' : ''}. ${tried}` : `Three desks${isToday ? ' today' : ''}, each longer than the last.`;
-    else line = tried;
+    const players = levels[0]?.players ?? 0;
+    const tried = players > 0 ? ` ${players} ${players === 1 ? 'player' : 'players'} so far.` : '';
+    line = many ? `Three desks${today}, six spills each.${tried}` : `Six spills to save everything.${tried}`;
   }
 
   return (

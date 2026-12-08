@@ -16,7 +16,7 @@ Your first spill is the one that counts for the subreddit's laptop and for your 
 
 ## Three desks a day
 
-Each daily post holds three desks. A desk opens when you have played the one before it. The game opens on the post's home screen: the three desks, how each one went, and a button for the next. The house at the top of every desk goes back to it.
+Each daily post holds three desks. A desk opens when you have played the one before it. The game opens on the post's home screen: the three desks, with a tick for each spotless one, and a big button that plays the next. Once all three are done it plays more desks: the ones players made and the last week of daily posts. The house at the top of every desk goes back home.
 
 | Desk | Size | Napkins | Coffee spreads |
 |---|---|---|---|
@@ -62,7 +62,7 @@ None of the hints (where everyone put napkins, the perfect save) is shown while 
 
 ## Your career
 
-Every daily desk earns a point for playing it and up to six more for leaving it spotless: six on the first spill, one on the sixth. Points earn promotions up the office ladder, from unpaid intern to chief napkin officer. Tap your title on the result card to see the whole ladder and your record. Your title and your streak of daily desks show as your flair in the subreddit, for example `Napkin associate, 4-day streak`.
+Every daily desk earns a point for playing it and up to six more for leaving it spotless: six on the first spill, one on the sixth. Points earn promotions up the office ladder, from unpaid intern to chief napkin officer. Tap your title on the result card, or **Your career** on the home screen, to see the whole ladder and your record. Your title and your streak of daily desks show as your flair in the subreddit, for example `Napkin associate, 4-day streak`.
 
 ## Sound
 

@@ -45,7 +45,8 @@ export const Splash = () => {
 
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
 
-  // A daily post has three desks, each a hunt for the perfect save. The button leads to the first one not finished.
+  // A daily post has three desks, each a hunt for the perfect save. The button opens the game's home screen, so it
+  // says Play until every desk is finished, then See your results; the line under it says where the player stands.
   const levels = data?.levels ?? [];
   const hunts = levels.map((l) => l.result?.hunt ?? null);
   const many = levels.length > 1;
@@ -65,11 +66,9 @@ export const Splash = () => {
       if (isToday) line += ` Next ${many ? 'desks' : 'desk'} in ${untilNext()}.`;
     } else if (here) {
       const left = MAX_SPILLS - here.spills;
-      label = many ? `Back to ${name}` : 'Spill again';
-      line = `${word(left).replace(/^./, (c) => c.toUpperCase())} ${left === 1 ? 'spill' : 'spills'} left to save everything.`;
+      line = `${word(left).replace(/^./, (c) => c.toUpperCase())} ${left === 1 ? 'spill' : 'spills'} left ${many ? `on ${name}` : 'to save everything'}.`;
     } else {
-      label = `Play ${name}`;
-      line = `${solved} of ${levels.length} desks spotless so far${today}.`;
+      line = `${solved} of ${levels.length} spotless so far${today}. Next: ${name}.`;
     }
   } else if (data) {
     const players = levels[0]?.players ?? 0;
@@ -92,7 +91,7 @@ export const Splash = () => {
       </div>
       {data?.todayPost && (
         <button className="btn btn-secondary btn-small mx-auto mt-3" onClick={() => navigateTo(data.todayPost!)}>
-          Today's desk: day {data.today}
+          Today's desks: day {data.today}
         </button>
       )}
       <div className="mt-auto pt-3">

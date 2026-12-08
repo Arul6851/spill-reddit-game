@@ -189,3 +189,16 @@ Agreed 8 Dec 2026, about 19:00 IST, from the owner's phone test ("there is no ho
 - The long desks' titles drop "Day N:" (now "The big desk" and "The boardroom table"), so the title stays on one line next to the house.
 - The greeting meow is gone: the paw's opening now always follows a tap.
 - The feed card reads the post again when it regains focus, so it shows what was just played. Devvit's note on expanded mode says to use the window focus event for this.
+
+Agreed 8 Dec 2026, about 21:30 IST, from the owner's phone test of v0.0.16 ("there is no play button in home screen", "make sure everything is consistent and easy to understand and navigate"). The owner had finished all three desks, so the home's big button said "More desks":
+
+- The home's big button always plays something: "Play your desk" or "Play the big desk" (fresh or under way alike), then "Play more desks" once all are done, or "Play today's desks" on an old post or a player desk. A logged-out player who has practised every desk gets "Log in to make it count".
+- One name per desk everywhere: "Your desk", "The big desk", "The boardroom table", "u/name's desk" (`deskName` in `copy.ts`). The desk's header shows that name; the day's title stays on the home screen and the feed card. A desk the player made is "The desk you made", never "Your desk".
+- The desk tabs are gone: the home screen is the one place to switch desks, and the board gets their room. The home rows show a tick (spotless), a cross (the cat won), a stained desk (spills left) or a plain desk; the bare spill numbers read like list numbers.
+- The feed card's button opens the home screen, so it says "Play" until every desk is done, then "See your results". The line under it says where the player stands ("Five spills left on the big desk."). Its secondary button is "Today's desks: day N".
+- The desk's line says "Spill N of 6." from the first spill, on its own line.
+- More desks, Your career and Make a desk have a back arrow at the top left, where a desk has its house. The practice card's button is "Back to your result", as after the heatmap and the perfect save.
+- The home links are "Your career" (it was the bare title), More desks, Make a desk or The desk you made, Today's desks, and Log in to make it count.
+- Reopening a desk with spills left puts down the last spill's napkins, as "Spill again" does.
+- Fix: coming back to the result card from practice, the heatmap or the perfect save no longer puts back the career record from when that result arrived.
+- If a large text setting makes the home screen too tall, it scrolls instead of hiding the button.

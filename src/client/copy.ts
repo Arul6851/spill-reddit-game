@@ -62,13 +62,10 @@ export function deskTitle(d: { kind: 'daily' | 'community'; author: string | nul
   return d.kind === 'community' ? `u/${d.author ?? 'someone'}'s desk` : `Day ${d.day}: ${d.dayTitle}`;
 }
 
-/** The header over one desk of a daily post: the first keeps the day's title, the longer ones are named (the home screen gives the day). */
-export function levelTitle(d: { kind: 'daily' | 'community'; author: string | null; day: number; dayTitle: string }, level: number): string {
-  return level > 0 && d.kind === 'daily' ? cap(LEVEL_NAMES[level] ?? 'another desk') : deskTitle(d);
+/** A desk's name, the same on the home screen and over the desk: "Your desk", "The big desk", "u/name's desk". The home screen gives the day. */
+export function deskName(d: { kind: 'daily' | 'community'; author: string | null }, level: number): string {
+  return d.kind === 'community' ? `u/${d.author ?? 'someone'}'s desk` : cap(LEVEL_NAMES[level] ?? 'another desk');
 }
-
-/** The three desks as tabs. */
-export const TAB_NAMES = ['Your desk', 'Big desk', 'Boardroom'];
 
 /** The headline once a desk's hunt for the perfect save is over. */
 export function huntHeadline(h: Hunt): string {

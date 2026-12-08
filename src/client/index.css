@@ -285,36 +285,6 @@ html.game-lock body {
   outline-offset: 2px;
 }
 
-/* The desks of a day, as tabs under the title. */
-.level-tab {
-  min-height: 44px;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 3px;
-  border-radius: 13px;
-  border: 2.5px solid rgb(43 33 24 / 0.16);
-  background: transparent;
-  font-size: 13px;
-  line-height: 1.1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-.level-tab[aria-selected='true'] {
-  border-color: var(--color-ink);
-  background: var(--color-napkin);
-  box-shadow: 0 3px 0 var(--color-ink);
-}
-.level-tab:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.level-tab:focus-visible,
 .sound-btn:focus-visible,
 .home-btn:focus-visible {
   outline: 3px solid var(--color-book-blue);
@@ -332,7 +302,7 @@ html.game-lock body {
   background: transparent;
   cursor: pointer;
 }
-/* The house sits at the left edge, as the speaker sits at the right. */
+/* The house (or the back arrow on a page over the game) sits at the left edge, as the speaker sits at the right. */
 .home-btn {
   margin: -8px 0 -8px -10px;
 }

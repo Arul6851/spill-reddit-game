@@ -13,10 +13,10 @@ import type { BoardMode } from './Board';
 import { C, Cookie, Laptop, Notebook, Phone } from './art';
 import { CatFace, catMood } from './CatFace';
 import type { CatMood } from './CatFace';
-import { bestSpill, dayLine, HINT, huntHeadline, huntLine, levelTitle, perfectSaves, rarityShort, shortHeadline, TAB_NAMES, took } from './copy';
+import { bestSpill, dayLine, deskName, HINT, huntHeadline, huntLine, perfectSaves, rarityShort, shortHeadline, took } from './copy';
 import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
-import { DeskBadge, Home, HomeButton } from './Home';
+import { Home, HomeButton } from './Home';
 import { More } from './More';
 import { Sign } from './Sign';
 import { sound } from './sound';
@@ -165,7 +165,7 @@ export const App = () => {
     timers.current.push(window.setTimeout(fn, ms));
   };
 
-  /** Puts desk `i` on screen: its result card if the hunt there is over, the desk with the first layout down if it is under way, else a fresh desk. */
+  /** Puts desk `i` on screen: its result card if the hunt there is over, the desk with the last spill's napkins down if it is under way, else a fresh desk. */
   const openLevel = useCallback(
     (i: number, r: ResultPayload | null, desk: PublicDesk) => {
       clearTimers();
@@ -181,7 +181,8 @@ export const App = () => {
         setPhase('result');
         sound.mood('calm');
       } else if (r) {
-        setNapkins(r.napkins);
+        // As after "Spill again": the napkins stay where the last spill had them, ready to move.
+        setNapkins(r.lastNapkins);
         setShown(null);
         setPhase('place');
         sound.mood('desk');
@@ -288,8 +289,8 @@ export const App = () => {
     return <Editor onBack={goBack} madeUrl={init.madeToday} onPosted={(url) => setInit((d) => (d ? { ...d, madeToday: url } : d))} />;
   }
 
-  // Making a desk is for logged-in players who have played a desk here.
-  const makeLabel = init.loggedIn && results.some(Boolean) ? (init.madeToday ? 'Your desk' : 'Make a desk') : null;
+  // Making a desk is for logged-in players who have played a desk here. "Your desk" is the first desk of the day, so a desk the player made is "the desk you made".
+  const makeLabel = init.loggedIn && results.some(Boolean) ? (init.madeToday ? 'The desk you made' : 'Make a desk') : null;
   if (phase === 'career' && record) {
     return <CareerPage record={record} results={results} daily={init.kind === 'daily'} onBack={goBack} />;
   }
@@ -305,8 +306,8 @@ export const App = () => {
   /** A desk opens once the one before it is done: scored when logged in, practised when not. */
   const isOpen = (i: number) => i === 0 || Boolean(results[i - 1]) || (!init.loggedIn && Boolean(tried[i - 1]));
   const nextLevel = level + 1 < levels.length && !results[level + 1]?.hunt.done ? level + 1 : -1;
-  /** Logged in, with spills left on this desk: every spill goes to the server and counts. */
-  const hunting = init.loggedIn && !practice && Boolean(result) && !result?.hunt.done;
+  /** Logged in, with spills left on this desk, every spill goes to the server and counts: this is the number of the next one. Zero in practice. */
+  const spillNo = init.loggedIn && !practice && !result?.hunt.done ? (result?.hunt.spills ?? 0) + 1 : 0;
 
   /** Opens desk `i` from the home screen: the paw's opening on a fresh desk, the result card on a finished one. */
   const enterDesk = (i: number) => {
@@ -336,7 +337,7 @@ export const App = () => {
         onDesk={enterDesk}
         onMore={() => openPage('more')}
         onCareer={() => openPage('career')}
-        onMake={init.loggedIn && results.some(Boolean) && !init.madeToday ? () => openPage('edit') : null}
+        make={makeLabel ? { label: makeLabel, go: () => openPage('edit') } : null}
         onLogin={login}
       />
     );
@@ -352,9 +353,9 @@ export const App = () => {
     }
   };
 
+  /** Puts the stored result back on screen after practice, the heatmap or the perfect save. It is already stored: storing it again would put back the record as it was when it arrived. */
   function showOfficial(r: ResultPayload) {
     clearTimers();
-    storeResult(level, r);
     const drawn = r.hunt.done ? r.lastNapkins : r.napkins;
     setNapkins(drawn);
     setShown(r.hunt.done ? simulate(desk, drawn) : r.outcome);
@@ -571,20 +572,14 @@ export const App = () => {
       <header className="px-4 pb-1 pt-3">
         <div className="flex items-center gap-2">
           <HomeButton onClick={goHome} disabled={phase === 'spill'} />
-          <h1 className={`display min-w-0 flex-1 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{levelTitle(init, level)}</h1>
+          <h1 className={`display min-w-0 flex-1 truncate leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{deskName(init, level)}</h1>
           <SoundButton />
         </div>
-        {levels.length > 1 && (
-          <div className="mt-1.5 grid grid-cols-[1fr_1fr_1.18fr] gap-1.5" role="tablist" aria-label="The desks of this day">
-            {levels.map((l, i) => (
-              <LevelTab key={l.desk.id} index={i} rows={rowsOf(l.desk.grid)} result={results[i] ?? null} selected={i === level} open={isOpen(i)} onPick={() => pickLevel(i)} />
-            ))}
-          </div>
-        )}
         {!settled && (
           <div className="mt-1.5 flex items-start justify-between gap-3">
             <p className="min-w-0 pt-0.5 text-[14px] leading-snug opacity-80">
-              {hunting && result ? `Spill ${result.hunt.spills + 1} of ${MAX_SPILLS}. ` : ''}Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
+              {spillNo > 0 && <span className="block">{`Spill ${spillNo} of ${MAX_SPILLS}.`}</span>}
+              Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
             </p>
             <Pips total={desk.napkins} left={desk.napkins - napkins.length} pulse={pulse} dim={phase === 'spill'} />
           </div>
@@ -745,29 +740,6 @@ function SoundButton() {
           <path d="M16.6 10.2l5.6 5.6M22.2 10.2l-5.6 5.6" />
         )}
       </svg>
-    </button>
-  );
-}
-
-/** One desk of the day: a small desk as long as the real one, its name, and the score once it is played. */
-function LevelTab(props: { index: number; rows: number; result: ResultPayload | null; selected: boolean; open: boolean; onPick: () => void }) {
-  const { index, rows, result: r } = props;
-  const name = TAB_NAMES[index] ?? `Desk ${index + 1}`;
-  const h = r?.hunt;
-  // The badge: the spill that left the desk spotless, a cross if none did, or the spills used so far.
-  const label = !h
-    ? props.open
-      ? name
-      : `${name}: play the desk before it first`
-    : h.solvedAt
-      ? `${name}: spotless in ${h.solvedAt} ${h.solvedAt === 1 ? 'spill' : 'spills'}`
-      : h.done
-        ? `${name}: not spotless after ${h.spills} spills`
-        : `${name}: ${MAX_SPILLS - h.spills} spills left`;
-  return (
-    <button type="button" role="tab" aria-selected={props.selected} aria-label={label} className="level-tab" disabled={!props.open} onClick={props.onPick}>
-      <DeskBadge result={r} rows={rows} open={props.open} />
-      <span className="min-w-0 truncate">{name}</span>
     </button>
   );
 }
@@ -1041,8 +1013,8 @@ function PracticeCard(props: {
           </button>
         )}
         {r ? (
-          <button className="btn btn-primary text-[15px]" onClick={props.onBack}>
-            Your result
+          <button className="btn btn-primary text-[15px] leading-tight" onClick={props.onBack}>
+            Back to your result
           </button>
         ) : props.next && !props.saveError ? (
           <button className="btn btn-primary text-[15px] leading-tight" onClick={props.next.go}>

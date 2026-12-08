@@ -562,6 +562,34 @@ html.game-lock body {
   }
 }
 
+/* The cat looking over the far edge of the desk. It rises once, and hops when its mood changes. */
+.cat-peek {
+  display: block;
+  animation: cat-rise 700ms cubic-bezier(0.2, 1.2, 0.4, 1) 500ms both;
+}
+@keyframes cat-rise {
+  from {
+    transform: translateY(72%);
+  }
+  to {
+    transform: none;
+  }
+}
+.cat-hop {
+  animation: cat-hop 420ms ease-out both;
+}
+@keyframes cat-hop {
+  0% {
+    transform: translateY(10%);
+  }
+  45% {
+    transform: translateY(-5%);
+  }
+  100% {
+    transform: none;
+  }
+}
+
 /* Result card */
 .sheet {
   animation: sheet-up 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -593,6 +621,8 @@ html.game-lock body {
   .puddle-in,
   .sheet,
   .cat-face,
+  .cat-peek,
+  .cat-hop,
   .career-new,
   .pips.pulse {
     animation: none !important;

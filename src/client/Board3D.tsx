@@ -37,6 +37,7 @@ import type { PublicDesk } from '../shared/api';
 import { fromMug, ITEM_NAMES, layoutOf, sourceOf, STEP_MS } from './Board';
 import type { BoardMode, BoardProps, Layout } from './Board';
 import { bookLook, C, Tick } from './art';
+import { CatFace } from './CatFace';
 
 const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 
@@ -926,7 +927,7 @@ function tipCurve(p: number): number {
 
 // ---------- the component ----------
 
-export function Board3D({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro, onFail }: BoardProps & { onFail: () => void }) {
+export function Board3D({ desk, napkins, mode, runKey, heat, heatPlayers, heatMine, interactive, onTile, onSkipIntro, onFail, cat }: BoardProps & { onFail: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -997,6 +998,16 @@ export function Board3D({ desk, napkins, mode, runKey, heat, heatPlayers, heatMi
   const lateTipMs = Math.max(0, ((desk.cup2Start ?? 3) - 1) * STEP_MS);
   const showBadge = Boolean(lay?.cup2At) && !twoCupsNow && (!spill || spill.animate);
 
+  // The cat looks over the far edge of the desk, on the side away from the cup, as big as the room above the desk allows.
+  let peek: { left: number; top: number; size: number; shown: number } | null = null;
+  if (cat && view && lay) {
+    const tile = view.grid.w / W;
+    const edge = view.grid.y - PAD * tile * SIN;
+    const size = Math.min(tile * 1.35, 66, (edge - 6) / 0.62);
+    const cupSide = lay.cup ? col(lay.cup.tile) : 3;
+    if (size >= 34) peek = { left: view.grid.x + (cupSide <= 3 ? 5.35 : 1.65) * tile - size / 2, top: edge - size * 0.62, size, shown: size * 0.62 };
+  }
+
   return (
     <div ref={wrapRef} className="relative" style={{ width: '100cqw', height: '100cqh' }}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
@@ -1016,6 +1027,13 @@ export function Board3D({ desk, napkins, mode, runKey, heat, heatPlayers, heatMi
                     </svg>
                   ) : null;
                 })}
+            {peek && cat && (
+              <div className="absolute overflow-hidden" style={{ left: peek.left, top: peek.top, width: peek.size, height: peek.shown }}>
+                <div key={cat} className="cat-hop">
+                  <CatFace mood={cat} size={peek.size} peek />
+                </div>
+              </div>
+            )}
             {showBadge && view.badge && (
               <span
                 key={`badge-${runKey}`}

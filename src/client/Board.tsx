@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { W, rowsOf } from '../shared/engine';
 import type { PublicDesk } from '../shared/api';
+import type { CatMood } from './CatFace';
 import { Book, C, Cookie, Cup, Laptop, MugUp, Napkin, Notebook, Paw, Phone, Tick } from './art';
 
 export const STEP_MS = 350;
@@ -25,6 +26,8 @@ export type BoardProps = {
   interactive: boolean;
   onTile?: (tile: number) => void;
   onSkipIntro?: () => void;
+  /** The cat's mood as it watches over the far edge of the desk. The 3D desk draws it when there is room. */
+  cat?: CatMood | null | undefined;
 };
 
 export type Layout = {

@@ -11,10 +11,10 @@ const CAT_SAYS: Record<CatMood, string> = {
 };
 
 /** The cat, at last: its opinion of the result. Furious when the desk is spotless, smug when everything is lost. */
-export function CatFace({ mood, size = 56 }: { mood: CatMood; size?: number }) {
+export function CatFace({ mood, size = 56, peek = false }: { mood: CatMood; size?: number; peek?: boolean }) {
   const line = { fill: 'none', stroke: C.ink, strokeWidth: 3.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (
-    <svg className={`cat-face cat-${mood}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={CAT_SAYS[mood]}>
+    <svg className={`${peek ? 'cat-peek' : 'cat-face'} cat-${mood}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={CAT_SAYS[mood]}>
       {/* ears, flat back when furious */}
       <g transform={mood === 'furious' ? 'rotate(-14 26 34)' : undefined}>
         <path d="M14 44L20 9l28 18z" fill={C.paw} stroke={C.ink} strokeWidth="4" strokeLinejoin="round" />

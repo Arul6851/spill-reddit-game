@@ -139,6 +139,8 @@ export const App = () => {
   /** The player's record as of the last answer from the server, and the points the last spill earned. */
   const [record, setRecord] = useState<PlayerRecord | null>(null);
   const [gain, setGain] = useState<{ level: number; gained: number } | null>(null);
+  /** The cat's mood while the coffee runs: it brightens when the first thing gets wet. */
+  const [watching, setWatching] = useState<CatMood>('pleased');
   const [napkins, setNapkins] = useState<number[]>([]);
   const [shown, setShown] = useState<Outcome | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -364,6 +366,12 @@ export const App = () => {
     setPhase('spill');
     setSaveError(null);
     if (!reducedMotion) spillSounds(desk, o, later);
+    // The cat watches: smug from the moment something gets wet, uneasy if nothing has by the last steps.
+    setWatching('pleased');
+    let firstLoss = 99;
+    for (let t = 0; t < desk.grid.length; t++) if ('LPNC'.includes(desk.grid[t]!) && o.wetAt[t]! >= 0) firstLoss = Math.min(firstLoss, o.wetAt[t]!);
+    if (firstLoss < 99) later(Math.max(0, (firstLoss - 1) * STEP_MS + STEP_MS * 0.7), () => setWatching('smug'));
+    else later(desk.steps * STEP_MS * 0.6, () => setWatching('grumpy'));
     const scored = init.loggedIn && !practice && (!result || !result.hunt.done);
     const waitForSpill = new Promise((r) => setTimeout(r, reducedMotion ? 0 : desk.steps * STEP_MS + 900));
     if (!scored) {
@@ -490,8 +498,12 @@ export const App = () => {
   const settled = phase === 'result';
   const isToday = init.kind === 'daily' && init.day >= init.today;
   const next = nextLevel !== -1 && isOpen(nextLevel) ? { name: LEVEL_NAMES[nextLevel] ?? 'the next desk', go: () => pickLevel(nextLevel) } : null;
+  // The cat at the far edge of the desk. On the result card it is beside the headline instead.
+  const cat: CatMood | null =
+    phase === 'spill' ? watching : phase === 'result' ? (view === 'card' || !shown ? null : catMood(shown)) : napkins.length >= desk.napkins ? 'grumpy' : 'pleased';
   const boardProps = {
     desk,
+    cat,
     napkins: boardNapkins,
     mode,
     runKey,

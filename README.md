@@ -24,11 +24,11 @@ Each daily post holds three desks. A desk opens when you have played the one bef
 | The big desk | 7 by 9 | 5 | 9 steps |
 | The boardroom table | 7 by 11 | 5 | 11 steps |
 
-A perfect day is three spotless desks in three spills. On the long desks five napkins can be placed in one to six million ways, and only a few dozen to a few hundred of them save everything.
+A perfect day is three spotless desks in three spills. On the long desks five napkins can be placed in one to six million ways, and between 2 and 756 of them save everything.
 
 ## Every day
 
-- A new post goes up at 00:05 UTC with three new desks. There are 36 checked desks of each size, easiest first. Every one has a layout that saves everything, and that layout is rare. The desks have few books, so the coffee cannot simply be walled in: the napkins have to send it the long way round until it runs out of steps.
+- A new post goes up at 00:05 UTC with three new desks. There are 36 checked desks of each size, easiest first. Every one has a layout that saves everything, and that layout is rare. The desks have only a few books, so the napkins do the work. On most 7 by 7 desks no wall of napkins saves everything: they have to send the coffee the long way round so it runs out of steps just in time.
 - Some days the cat has a trick: two cups at once, or a second cup that tips over at step 3.
 - Old posts keep their own desk, so a missed day can still be played.
 
@@ -44,20 +44,25 @@ The app posts how the day went under that day's pinned results comment.
 
 ## After you play
 
-When a desk is spotless or your six spills are used:
+After each spill a short card shows what you saved, your squares so far, how many spills are left, and how your layout compares with every possible one.
 
-- How many spills it took, with a row of four squares for each spill: filled for each thing that stayed dry.
-- How rare your first layout was, out of every possible way to place the napkins.
-- Where you placed among the players who have finished the desk.
-- **Where everyone put napkins**: the desk tinted by how often the subreddit used each tile on its first spill.
-- **Watch the perfect save**: one layout that saves everything, replayed.
-- **Share my result**: posts your result and its squares from your account as a reply under the pinned results comment. It never says where your napkins went.
+When a desk is spotless or your six spills are used, the verdict is stamped across the desk, **Spotless** or **Cat wins**, and the card shows:
+
+- How many spills it took, with a row of four squares for each spill under the laptop, phone, notebook and cookie: filled for each thing that stayed dry.
+- Where you placed among the players who have finished the desk: fewer spills first, then less time from your first spill to the one that left it spotless. Your time is on the card.
+- How rare a perfect save is, for example `1 of 24 perfect saves`, or the most any of your spills saved.
+- The subreddit's laptop sign, and your title with a bar towards the next promotion.
+- **Everyone's napkins**: the desk tinted by how often the subreddit used each tile on its first spill.
+- **Perfect save**: one layout that saves everything, replayed.
+- **Share in comments**: posts your result and its squares from your account as a reply under the pinned results comment. It never says where your napkins went.
 - **Next**: the day's next desk.
+- **More desks**: the desks players have made and the daily posts of the last week, each with how many have played it.
 
 None of the hints (where everyone put napkins, the perfect save) is shown while you still have spills left.
-- **More desks**: the desks players have made and the daily posts of the last week, each with how many have played it.
-- **Your career**: every daily desk earns a point for playing it and up to six more for leaving it spotless (six on the first spill, one on the sixth). Points earn promotions, from unpaid intern to chief napkin officer.
-- Your title and your streak of daily desks show as your flair in the subreddit, for example `Napkin associate, 4-day streak`.
+
+## Your career
+
+Every daily desk earns a point for playing it and up to six more for leaving it spotless: six on the first spill, one on the sixth. Points earn promotions up the office ladder, from unpaid intern to chief napkin officer. Tap your title on the result card to see the whole ladder and your record. Your title and your streak of daily desks show as your flair in the subreddit, for example `Napkin associate, 4-day streak`.
 
 ## Sound
 
@@ -77,7 +82,7 @@ After you play, you can make a desk of your own: place the cup, the books and th
 
 Devvit Web, with React and TypeScript on the client and a Hono server. Every game rule is a pure function in one file, `src/shared/engine.ts`, shared by the client (to animate the spill at once) and the server (to score it). The server checks and scores every layout itself, and a desk's answer never reaches a player who has not played it. Redis holds the attempts, the counts, the heatmap and the sign; the Devvit scheduler closes each day and posts the next.
 
-The desks are checked offline by trying every layout: about 40,000 for the 7 by 7 desk and up to four million for the boardroom table. A desk is kept only if a perfect save exists, it is rare, doing nothing loses everything, and the napkins cannot simply box the cup in.
+The desks are checked offline by trying every layout: 41,000 to 74,000 for the 7 by 7 desk and up to six million for the boardroom table. A desk is kept only if a perfect save exists, it is rare, doing nothing loses everything, and the napkins cannot simply box the cup in.
 
 The desk is a small 3D scene built with three.js from rounded boxes, cylinders and spheres: no models, no textures. It loads only when the game opens. Phones without WebGL, or too slow for it, get the same desk as hand-drawn SVG. The feed card is SVG only. The music and every sound effect are synthesized with the Web Audio API. There are no outside services.
 

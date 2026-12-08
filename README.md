@@ -16,7 +16,7 @@ Your first spill is the one that counts for the subreddit's laptop and for your 
 
 ## Three desks a day
 
-Each daily post holds three desks. A desk opens when you have played the one before it.
+Each daily post holds three desks. A desk opens when you have played the one before it. The game opens on the post's home screen: the three desks, how each one went, and a button for the next. The house at the top of every desk goes back to it.
 
 | Desk | Size | Napkins | Coffee spreads |
 |---|---|---|---|
@@ -55,7 +55,7 @@ When a desk is spotless or your six spills are used, the verdict is stamped acro
 - **Everyone's napkins**: the desk tinted by how often the subreddit used each tile on its first spill.
 - **Perfect save**: one layout that saves everything, replayed.
 - **Share in comments**: posts your result and its squares from your account as a reply under the pinned results comment. It never says where your napkins went.
-- **Next**: the day's next desk.
+- **Next**: the day's next desk, or **Home** after the last one.
 - **More desks**: the desks players have made and the daily posts of the last week, each with how many have played it.
 
 None of the hints (where everyone put napkins, the perfect save) is shown while you still have spills left.

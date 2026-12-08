@@ -16,6 +16,7 @@ import type { CatMood } from './CatFace';
 import { bestSpill, dayLine, HINT, huntHeadline, huntLine, levelTitle, perfectSaves, rarityShort, shortHeadline, TAB_NAMES, took } from './copy';
 import { CareerPage, CareerStrip } from './Career';
 import { Editor } from './Editor';
+import { DeskBadge, Home, HomeButton } from './Home';
 import { More } from './More';
 import { Sign } from './Sign';
 import { sound } from './sound';
@@ -52,7 +53,7 @@ const board3d: Promise<boolean> = webgl()
   : Promise.resolve(false);
 const within = (ms: number) => new Promise<boolean>((r) => setTimeout(() => r(false), ms));
 
-type Phase = 'loading' | 'error' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more' | 'career';
+type Phase = 'loading' | 'error' | 'home' | 'intro' | 'place' | 'spill' | 'result' | 'edit' | 'more' | 'career';
 type View = 'card' | 'heat' | 'perfect';
 
 function toast(text: string) {
@@ -151,6 +152,8 @@ export const App = () => {
   const [pulse, setPulse] = useState(0);
   const [sharing, setSharing] = useState(false);
   const [use3D, setUse3D] = useState(false);
+  /** Where More desks, the career page and the desk editor go back to: the screen they were opened from. */
+  const [backTo, setBackTo] = useState<'home' | 'result'>('home');
   const busy = useRef(false);
   const timers = useRef<number[]>([]);
 
@@ -192,19 +195,14 @@ export const App = () => {
     [clearTimers]
   );
 
-  const applyInit = useCallback(
-    (data: InitResponse) => {
-      const rs = data.levels.map((l) => l.result);
-      setInit(data);
-      setResults(rs);
-      setRecord(data.record);
-      // Open on the first desk the player has not finished, or on the last one when all are done.
-      const next = rs.findIndex((r) => !r || !r.hunt.done);
-      const start = next === -1 ? rs.length - 1 : next;
-      openLevel(start, rs[start] ?? null, data.levels[start]!.desk);
-    },
-    [openLevel]
-  );
+  // The game opens on the home screen. Its big button leads to the first desk the player has not finished.
+  const applyInit = useCallback((data: InitResponse) => {
+    setInit(data);
+    setResults(data.levels.map((l) => l.result));
+    setRecord(data.record);
+    setPhase('home');
+    sound.mood('calm');
+  }, []);
 
   const load = useCallback(() => {
     getInit().then(
@@ -235,22 +233,12 @@ export const App = () => {
     return () => ids.forEach(clearTimeout);
   }, [phase, level]);
 
-  // Browsers hold sound back until the first tap. That tap starts it, and the cat says hello if the opening was silent.
+  // Browsers hold sound back until the first tap, and that tap starts it. The opening on a desk always follows a tap on the home screen, so the cat is heard.
   useEffect(() => {
-    let greeted = false;
-    let poll = 0;
-    const onGesture = () => {
-      const was = sound.ready();
-      sound.unlock();
-      if (greeted) return;
-      greeted = true;
-      if (was || !sound.isOn()) return;
-      poll = whenSoundReady(() => sound.play('meow', 0.15));
-    };
+    const onGesture = () => sound.unlock();
     window.addEventListener('pointerdown', onGesture, { passive: true });
     window.addEventListener('keydown', onGesture);
     return () => {
-      window.clearInterval(poll);
       window.removeEventListener('pointerdown', onGesture);
       window.removeEventListener('keydown', onGesture);
     };
@@ -284,17 +272,29 @@ export const App = () => {
     );
   }
 
+  /** Back from More desks, the career page or the desk editor, to the screen it was opened from. */
+  const goBack = () => {
+    if (backTo === 'home') sound.mood('calm');
+    setPhase(backTo);
+  };
+  /** Opens one of those pages, remembering the way back. */
+  const openPage = (p: 'more' | 'career' | 'edit') => {
+    sound.play('tap');
+    if (phase === 'home' || phase === 'result') setBackTo(phase);
+    setPhase(p);
+  };
+
   if (phase === 'edit') {
-    return <Editor onBack={() => setPhase('result')} madeUrl={init.madeToday} onPosted={(url) => setInit((d) => (d ? { ...d, madeToday: url } : d))} />;
+    return <Editor onBack={goBack} madeUrl={init.madeToday} onPosted={(url) => setInit((d) => (d ? { ...d, madeToday: url } : d))} />;
   }
 
   // Making a desk is for logged-in players who have played a desk here.
   const makeLabel = init.loggedIn && results.some(Boolean) ? (init.madeToday ? 'Your desk' : 'Make a desk') : null;
   if (phase === 'career' && record) {
-    return <CareerPage record={record} results={results} daily={init.kind === 'daily'} onBack={() => setPhase('result')} />;
+    return <CareerPage record={record} results={results} daily={init.kind === 'daily'} onBack={goBack} />;
   }
   if (phase === 'more') {
-    return <More onBack={() => setPhase('result')} makeLabel={makeLabel} onMake={() => setPhase('edit')} />;
+    return <More onBack={goBack} makeLabel={makeLabel} onMake={() => setPhase('edit')} />;
   }
 
   const levels = init.levels;
@@ -307,6 +307,40 @@ export const App = () => {
   const nextLevel = level + 1 < levels.length && !results[level + 1]?.hunt.done ? level + 1 : -1;
   /** Logged in, with spills left on this desk: every spill goes to the server and counts. */
   const hunting = init.loggedIn && !practice && Boolean(result) && !result?.hunt.done;
+
+  /** Opens desk `i` from the home screen: the paw's opening on a fresh desk, the result card on a finished one. */
+  const enterDesk = (i: number) => {
+    if (busy.current || !isOpen(i)) return;
+    sound.play('tap');
+    openLevel(i, results[i] ?? null, levels[i]!.desk);
+  };
+  /** Back to the home screen from a desk, at any moment but the spill. */
+  const goHome = () => {
+    if (phase === 'spill' || busy.current) return;
+    sound.play('tap');
+    clearTimers();
+    setView('card');
+    setPhase('home');
+    sound.mood('calm');
+  };
+
+  if (phase === 'home') {
+    return (
+      <Home
+        init={init}
+        results={results}
+        tried={tried}
+        isOpen={isOpen}
+        record={record}
+        corner={<SoundButton />}
+        onDesk={enterDesk}
+        onMore={() => openPage('more')}
+        onCareer={() => openPage('career')}
+        onMake={init.loggedIn && results.some(Boolean) && !init.madeToday ? () => openPage('edit') : null}
+        onLogin={login}
+      />
+    );
+  }
 
   const storeResult = (i: number, r: ResultPayload) => {
     setResults((rs) => rs.map((x, k) => (k === i ? r : x)));
@@ -535,8 +569,9 @@ export const App = () => {
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col">
       <header className="px-4 pb-1 pt-3">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className={`display min-w-0 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{levelTitle(init, level)}</h1>
+        <div className="flex items-center gap-2">
+          <HomeButton onClick={goHome} disabled={phase === 'spill'} />
+          <h1 className={`display min-w-0 flex-1 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{levelTitle(init, level)}</h1>
           <SoundButton />
         </div>
         {levels.length > 1 && (
@@ -594,10 +629,7 @@ export const App = () => {
             loggedIn={init.loggedIn}
             saveError={saveError}
             next={next}
-            onMore={() => {
-              sound.play('tap');
-              setPhase('more');
-            }}
+            onMore={() => openPage('more')}
             onRetry={() => void retrySave()}
             onPractice={practiceAgain}
             onBack={back}
@@ -609,10 +641,7 @@ export const App = () => {
             hunt={result.hunt}
             next={next}
             onAgain={tryAgain}
-            onMore={() => {
-              sound.play('tap');
-              setPhase('more');
-            }}
+            onMore={() => openPage('more')}
           />
         ) : (
           <ResultCard
@@ -621,21 +650,13 @@ export const App = () => {
             isToday={isToday}
             dayTotal={dayLine(results)}
             career={record ? { total: record.points, gained: gain?.level === level ? gain.gained : 0 } : null}
-            onCareer={() => {
-              sound.play('tap');
-              setPhase('career');
-            }}
+            onCareer={() => openPage('career')}
             next={next}
+            onHome={goHome}
             sharing={sharing}
             makeLabel={makeLabel}
-            onMake={() => {
-              sound.play('tap');
-              setPhase('edit');
-            }}
-            onMore={() => {
-              sound.play('tap');
-              setPhase('more');
-            }}
+            onMake={() => openPage('edit')}
+            onMore={() => openPage('more')}
             onHeat={() => {
               sound.play('tap');
               setView('heat');
@@ -732,7 +753,6 @@ function SoundButton() {
 function LevelTab(props: { index: number; rows: number; result: ResultPayload | null; selected: boolean; open: boolean; onPick: () => void }) {
   const { index, rows, result: r } = props;
   const name = TAB_NAMES[index] ?? `Desk ${index + 1}`;
-  const tall = 6 + rows;
   const h = r?.hunt;
   // The badge: the spill that left the desk spotless, a cross if none did, or the spills used so far.
   const label = !h
@@ -746,18 +766,7 @@ function LevelTab(props: { index: number; rows: number; result: ResultPayload | 
         : `${name}: ${MAX_SPILLS - h.spills} spills left`;
   return (
     <button type="button" role="tab" aria-selected={props.selected} aria-label={label} className="level-tab" disabled={!props.open} onClick={props.onPick}>
-      {h ? (
-        <span
-          className="display grid h-[21px] min-w-[20px] shrink-0 place-items-center rounded-[7px] px-1 text-[13px] leading-none"
-          style={h.done ? { background: h.solvedAt ? C.saved : C.lost, color: C.napkin } : { background: C.napkin, color: C.ink, boxShadow: `inset 0 0 0 1.8px ${C.ink}` }}
-        >
-          {h.solvedAt ?? (h.done ? 'X' : h.spills)}
-        </span>
-      ) : (
-        <svg width="14" height="20" viewBox="0 0 14 20" aria-hidden="true">
-          <rect x="1.5" y={(20 - tall) / 2} width="11" height={tall} rx="2.5" fill={C.oak} stroke={C.ink} strokeWidth="1.8" strokeDasharray={props.open ? undefined : '2.4 2'} />
-        </svg>
-      )}
+      <DeskBadge result={r} rows={rows} open={props.open} />
       <span className="min-w-0 truncate">{name}</span>
     </button>
   );
@@ -914,6 +923,8 @@ function ResultCard(props: {
   onCareer: () => void;
   /** The next desk of the day, while the player has not scored it. */
   next: Next;
+  /** With no next desk, the main button goes home. */
+  onHome: () => void;
   sharing: boolean;
   makeLabel: string | null;
   onMake: () => void;
@@ -927,11 +938,6 @@ function ResultCard(props: {
   const o = r.outcome;
   const h = r.hunt;
   const solved = h.solvedAt;
-  const shareButton = (primary: boolean) => (
-    <button className={`btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-card`} onClick={props.onShare} disabled={r.shared || props.sharing} aria-label={r.shared ? 'Shared' : 'Share your result as a reply under the pinned results comment'}>
-      {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share in comments'}
-    </button>
-  );
   return (
     <section className="sheet result-card slip max-h-[calc(100dvh-108px)] overflow-y-auto px-4 pb-2" aria-live="polite">
       {/* The verdict is stamped over the desk; this says it for screen readers. */}
@@ -966,28 +972,23 @@ function ResultCard(props: {
         <button className="btn btn-secondary btn-card" onClick={props.onPerfect} aria-label="Watch the perfect save">
           Perfect save
         </button>
+        <button className="btn btn-secondary btn-card" onClick={props.onShare} disabled={r.shared || props.sharing} aria-label={r.shared ? 'Shared' : 'Share your result as a reply under the pinned results comment'}>
+          {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share in comments'}
+        </button>
         {next ? (
-          <>
-            {shareButton(false)}
-            <button className="btn btn-primary btn-card" onClick={next.go}>
-              Next: {next.name}
-            </button>
-          </>
+          <button className="btn btn-primary btn-card" onClick={next.go}>
+            Next: {next.name}
+          </button>
         ) : (
-          <>
-            <button className="btn btn-secondary btn-card" onClick={props.onPractice}>
-              Practice
-            </button>
-            {shareButton(true)}
-          </>
+          <button className="btn btn-primary btn-card" onClick={props.onHome}>
+            Home
+          </button>
         )}
       </div>
       <div className="flex justify-center gap-5">
-        {next && (
-          <button className="btn-quiet text-[14.5px]" onClick={props.onPractice}>
-            Practice
-          </button>
-        )}
+        <button className="btn-quiet text-[14.5px]" onClick={props.onPractice}>
+          Practice
+        </button>
         {props.makeLabel && (
           <button className="btn-quiet text-[14.5px]" onClick={props.onMake}>
             {props.makeLabel}

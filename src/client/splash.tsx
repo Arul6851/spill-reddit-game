@@ -6,69 +6,41 @@ import { createRoot } from 'react-dom/client';
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import { LEVEL_NAMES, MAX_SPILLS } from '../shared/api';
 import type { InitResponse } from '../shared/api';
-import { C, Cup, Laptop, Paw } from './art';
-import { deskTitle, PITCH, word } from './copy';
+import { DeskScene } from './art';
+import { deskTitle, PITCH, untilNext, word } from './copy';
 import { Sign } from './Sign';
-
-/** Feed card art: the paw mid-push, the puddle reaching for the laptop. */
-function Scene() {
-  return (
-    <svg viewBox="0 0 460 214" className="block h-full w-full" role="img" aria-label="A cat's paw pushes a mug over. Coffee runs towards a laptop.">
-      <defs>
-        <clipPath id="scene-clip">
-          <rect x="8" y="10" width="444" height="190" rx="26" />
-        </clipPath>
-        <filter id="scene-goo" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
-          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
-        </filter>
-      </defs>
-      <rect x="8" y="22" width="444" height="190" rx="26" fill={C.edge} />
-      <rect x="8" y="10" width="444" height="190" rx="26" fill={C.oak} />
-      <g clipPath="url(#scene-clip)">
-        <path d="M0 70c120-12 220 8 330-4s100-6 140 0M0 162c110 8 230-10 330 2s90 8 140-4" stroke={C.edge} strokeOpacity="0.35" strokeWidth="3" fill="none" />
-        <g filter="url(#scene-goo)">
-          <rect x="226" y="66" width="70" height="70" rx="26" fill={C.coffee} />
-          <rect x="176" y="78" width="66" height="58" rx="24" fill={C.coffee} />
-          <rect x="250" y="110" width="58" height="54" rx="22" fill={C.coffee} />
-          <circle cx="168" cy="96" r="10" fill={C.coffee} />
-        </g>
-        <g filter="url(#scene-goo)" opacity="0.85">
-          <rect x="238" y="78" width="34" height="18" rx="9" fill={C.coffeeHi} />
-          <rect x="190" y="88" width="28" height="14" rx="7" fill={C.coffeeHi} />
-        </g>
-        <Laptop x={-6} y={52} />
-        <g transform="rotate(-14 330 102)">
-          <Cup x={280} y={52} deg={180} />
-        </g>
-        <Paw x={336} y={56} deg={180} />
-      </g>
-    </svg>
-  );
-}
-
-/** Time left until the next daily desk at 00:05 UTC, as "5 h" or "40 min". */
-function untilNext(now = Date.now()): string {
-  const d = new Date(now);
-  let next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 5);
-  if (next <= now) next += 24 * 3600 * 1000;
-  const mins = Math.ceil((next - now) / 60000);
-  return mins >= 60 ? `${Math.round(mins / 60)} h` : `${mins} min`;
-}
 
 export const Splash = () => {
   const [data, setData] = useState<InitResponse | null>(null);
 
   useEffect(() => {
-    void (async () => {
+    let alive = true;
+    let last = 0;
+    // The card reads the post again when it comes back into view, so it shows what was just played in the game.
+    const load = async () => {
+      const now = Date.now();
+      if (now - last < 2000) return;
+      last = now;
       try {
         const res = await fetch('/api/init');
         const json = (await res.json()) as InitResponse;
-        if (res.ok && json.type === 'init') setData(json);
+        if (alive && res.ok && json.type === 'init') setData(json);
       } catch (err) {
         console.error('init failed', err);
       }
-    })();
+    };
+    void load();
+    const onFocus = () => void load();
+    const onShow = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onShow);
+    };
   }, []);
 
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
@@ -108,7 +80,7 @@ export const Splash = () => {
   return (
     <div className="mx-auto flex h-full min-h-[100dvh] max-w-[460px] flex-col px-4 pb-4 pt-3">
       <div className="h-[30%] min-h-[118px] shrink-0">
-        <Scene />
+        <DeskScene />
       </div>
       <div className="mt-2.5 flex items-baseline justify-between gap-3">
         <h1 className="display text-[30px] leading-none">Spill</h1>

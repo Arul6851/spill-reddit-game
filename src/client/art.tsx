@@ -225,3 +225,40 @@ export function Tick({ x, y, delay }: At & { delay: number }) {
     </g>
   );
 }
+
+/** The feed card and home screen picture: the paw mid-push, the puddle reaching for the laptop. */
+export function DeskScene() {
+  return (
+    <svg viewBox="0 0 460 214" className="block h-full w-full" role="img" aria-label="A cat's paw pushes a mug over. Coffee runs towards a laptop.">
+      <defs>
+        <clipPath id="scene-clip">
+          <rect x="8" y="10" width="444" height="190" rx="26" />
+        </clipPath>
+        <filter id="scene-goo" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10" />
+        </filter>
+      </defs>
+      <rect x="8" y="22" width="444" height="190" rx="26" fill={C.edge} />
+      <rect x="8" y="10" width="444" height="190" rx="26" fill={C.oak} />
+      <g clipPath="url(#scene-clip)">
+        <path d="M0 70c120-12 220 8 330-4s100-6 140 0M0 162c110 8 230-10 330 2s90 8 140-4" stroke={C.edge} strokeOpacity="0.35" strokeWidth="3" fill="none" />
+        <g filter="url(#scene-goo)">
+          <rect x="226" y="66" width="70" height="70" rx="26" fill={C.coffee} />
+          <rect x="176" y="78" width="66" height="58" rx="24" fill={C.coffee} />
+          <rect x="250" y="110" width="58" height="54" rx="22" fill={C.coffee} />
+          <circle cx="168" cy="96" r="10" fill={C.coffee} />
+        </g>
+        <g filter="url(#scene-goo)" opacity="0.85">
+          <rect x="238" y="78" width="34" height="18" rx="9" fill={C.coffeeHi} />
+          <rect x="190" y="88" width="28" height="14" rx="7" fill={C.coffeeHi} />
+        </g>
+        <Laptop x={-6} y={52} />
+        <g transform="rotate(-14 330 102)">
+          <Cup x={280} y={52} deg={180} />
+        </g>
+        <Paw x={336} y={56} deg={180} />
+      </g>
+    </svg>
+  );
+}

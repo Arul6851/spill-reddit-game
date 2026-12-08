@@ -315,11 +315,13 @@ html.game-lock body {
   cursor: default;
 }
 .level-tab:focus-visible,
-.sound-btn:focus-visible {
+.sound-btn:focus-visible,
+.home-btn:focus-visible {
   outline: 3px solid var(--color-book-blue);
   outline-offset: 2px;
 }
-.sound-btn {
+.sound-btn,
+.home-btn {
   width: 44px;
   height: 44px;
   flex-shrink: 0;
@@ -329,6 +331,57 @@ html.game-lock body {
   border-radius: 13px;
   background: transparent;
   cursor: pointer;
+}
+/* The house sits at the left edge, as the speaker sits at the right. */
+.home-btn {
+  margin: -8px 0 -8px -10px;
+}
+.home-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The home screen: a post's desks on one sheet of paper, a row each. */
+.home-list {
+  border: 2.5px solid var(--color-ink);
+  border-radius: 18px;
+  background: var(--color-napkin);
+  box-shadow: 0 3px 0 var(--color-ink);
+  overflow: hidden;
+}
+.home-desk {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px 6px 12px;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.home-list > li + li > .home-desk {
+  border-top: 2px dashed rgb(43 33 24 / 0.2);
+}
+.home-desk:active:not(:disabled) {
+  background: rgb(217 180 138 / 0.25);
+}
+.home-desk:disabled {
+  cursor: default;
+}
+.home-desk:disabled > * {
+  opacity: 0.5;
+}
+.home-desk:focus-visible {
+  outline: 3px solid var(--color-book-blue);
+  outline-offset: -4px;
+}
+/* On a short screen the picture needs the room more than the pitch does. */
+@media (max-height: 599px) {
+  .home-pitch {
+    display: none;
+  }
 }
 .btn-quiet {
   background: transparent;

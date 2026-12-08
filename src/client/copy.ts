@@ -62,9 +62,9 @@ export function deskTitle(d: { kind: 'daily' | 'community'; author: string | nul
   return d.kind === 'community' ? `u/${d.author ?? 'someone'}'s desk` : `Day ${d.day}: ${d.dayTitle}`;
 }
 
-/** The header over one desk of a daily post: the first keeps the day's title, the longer ones are named. */
+/** The header over one desk of a daily post: the first keeps the day's title, the longer ones are named (the home screen gives the day). */
 export function levelTitle(d: { kind: 'daily' | 'community'; author: string | null; day: number; dayTitle: string }, level: number): string {
-  return level > 0 && d.kind === 'daily' ? `Day ${d.day}: ${LEVEL_NAMES[level] ?? 'another desk'}` : deskTitle(d);
+  return level > 0 && d.kind === 'daily' ? cap(LEVEL_NAMES[level] ?? 'another desk') : deskTitle(d);
 }
 
 /** The three desks as tabs. */
@@ -111,3 +111,12 @@ export function dayLine(results: ({ hunt: Hunt } | null)[]): string | null {
 export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books. Save everything in six spills or fewer.";
 export const PITCH = 'The cat knocked the cup over. You have four napkins.';
 export const signLine = (n: number) => `Days since the cat got the laptop: ${n}`;
+
+/** Time left until the next daily desk at 00:05 UTC, as "5 h" or "40 min". */
+export function untilNext(now = Date.now()): string {
+  const d = new Date(now);
+  let next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 5);
+  if (next <= now) next += 24 * 3600 * 1000;
+  const mins = Math.ceil((next - now) / 60000);
+  return mins >= 60 ? `${Math.round(mins / 60)} h` : `${mins} min`;
+}

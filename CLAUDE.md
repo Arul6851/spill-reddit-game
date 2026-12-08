@@ -173,3 +173,19 @@ Agreed 8 Dec 2026, evening, then the feature freeze:
 - Finished hunts rank by spills to spotless, then by time (the server's time from the first spill to the one that left the desk spotless). Players spotless on the same spill k (2 to 6) are kept in a sorted set `hunttime:{deskId}:{k}`, scored by milliseconds; the hunt hash still holds the counts. Spotless on the first spill ties for first; hunts the cat won tie for last. Hunts finished before this join the order the next time their player opens the post, so day 1's ranks can be a little generous until then. The card keeps showing the time.
 - The owner asked to put back the v0.0.9 desks, then kept today's desks after the fence numbers above.
 - Feature freeze from here: fixes only, then the test list, the README and the Devpost draft, and the final upload.
+
+Agreed 8 Dec 2026, about 19:00 IST, from the owner's phone test ("there is no homepage", "no option to go back home" after the third desk):
+
+- The game view opens on a home screen for the post (`Home.tsx`). It shows:
+  - "Spill" and the post title;
+  - the feed card's scene with the pitch line under it (the line is hidden under 600 px tall);
+  - the sign;
+  - one row per desk: its badge, its name, and how it stands (napkins and steps, spills left, spotless in N, the cat won, or opens after the desk before);
+  - one big button for the next step: "Play your desk", "Back to the big desk", or "More desks" once all are done, with "Next desks in N h." on today's post;
+  - small links: the career title, More desks, Make a desk, Today's desk on old posts, and Log in to make it count.
+- Each desk has a house button left of its title. It is disabled during the spill.
+- The last finished card has Home where the others have Next.
+- More desks, the career page and the editor go back to where they were opened from.
+- The long desks' titles drop "Day N:" (now "The big desk" and "The boardroom table"), so the title stays on one line next to the house.
+- The greeting meow is gone: the paw's opening now always follows a tap.
+- The feed card reads the post again when it regains focus, so it shows what was just played. Devvit's note on expanded mode says to use the window focus event for this.

@@ -1,11 +1,11 @@
 // Server logic against an in-memory store. Run with `npm run test:unit`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadInit, makeCommunityDesk, submitAttempt, keys } from './game.ts';
+import { getPost, loadInit, makeCommunityDesk, shareText, submitAttempt, keys } from './game.ts';
 import type { Store } from './game.ts';
 import { runDailyJob, signAfter } from './daily.ts';
 import type { RedditApi } from './daily.ts';
-import { deskForDay } from './desk.ts';
+import { deskForDay, longDesksForDay } from './desk.ts';
 
 function memoryStore(): Store & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();
@@ -89,10 +89,11 @@ void test('two players appear in each other\'s counts, ranks and heat', async ()
   assert.equal(b.today.beatPercent, 0);
   assert.equal(b.today.laptopPercent, 50);
   const a = await loadInit(store, { postId: 't3_a', userId: 't2_u1', username: 'one', now: DAY1, offset: 0 });
-  assert.equal(a.result?.today.rank, 1);
-  assert.equal(a.result?.today.beatPercent, 100);
-  assert.equal(a.players, 2);
-  for (const t of desk1.bestLayout) assert.equal(a.result?.heat[t], 1);
+  const mine = a.levels[0]!;
+  assert.equal(mine.result?.today.rank, 1);
+  assert.equal(mine.result?.today.beatPercent, 100);
+  assert.equal(mine.players, 2);
+  for (const t of desk1.bestLayout) assert.equal(mine.result?.heat[t], 1);
 });
 
 void test('bad layouts are rejected and nothing is stored', async () => {
@@ -108,12 +109,13 @@ void test('bad layouts are rejected and nothing is stored', async () => {
 void test('loading without an attempt never sends the answer', async () => {
   const store = memoryStore();
   const init = await loadInit(store, { postId: 't3_a', userId: 't2_u1', username: 'one', now: DAY1, offset: 0 });
-  assert.equal(init.result, null);
+  assert.ok(init.levels.every((l) => l.result === null));
   assert.equal(JSON.stringify(init).includes('bestLayout'), false);
   assert.equal(init.firstVisit, true);
   const anon = await loadInit(store, { postId: 't3_a', userId: undefined, username: null, now: DAY1, offset: 0 });
   assert.equal(anon.loggedIn, false);
-  assert.equal(anon.result, null);
+  assert.ok(anon.levels.every((l) => l.result === null));
+  assert.equal(JSON.stringify(anon).includes('bestLayout'), false);
 });
 
 void test('the sign rule', () => {
@@ -154,11 +156,12 @@ void test('the daily job is safe to run twice, closes yesterday and moves the si
 
   // Yesterday's post keeps its own desk.
   const old = await loadInit(store, { postId, userId: 't2_a', username: 'a', now: DAY1 + DAY, offset: 0 });
-  assert.equal(old.desk.id, desk1.id);
+  assert.equal(old.levels[0]?.desk.id, desk1.id);
   assert.equal(old.day, 1);
   assert.equal(old.sign.daysSince, 1);
   const fresh = await loadInit(store, { postId: d2.postId!, userId: 't2_a', username: 'a', now: DAY1 + DAY, offset: 0 });
-  assert.equal(fresh.desk.id, deskForDay(2).id);
+  assert.equal(fresh.levels[0]?.desk.id, deskForDay(2).id);
+  assert.deepEqual(fresh.levels.slice(1).map((l) => l.desk.id), longDesksForDay(2).map((d) => d.id));
 
   // Day 2: nobody saves the laptop, so the cat gets it on day 3.
   const desk2 = deskForDay(2);
@@ -236,8 +239,11 @@ void test('a player desk is checked, posted once a day and plays like any other'
   const init = await loadInit(store, { postId, userId: 't2_player', username: 'player', now: DAY1, offset: 0 });
   assert.equal(init.kind, 'community');
   assert.equal(init.author, 'maker');
-  assert.equal(init.desk.grid, grid);
-  assert.equal('bestLayout' in init.desk, false);
+  assert.equal(init.levels.length, 1, 'a player desk post has one desk');
+  assert.equal(init.levels[0]?.desk.grid, grid);
+  assert.equal(JSON.stringify(init).includes('bestLayout'), false);
+  const noSecond = await submitAttempt(store, { postId, userId: 't2_player', napkins: [], level: 1, now: DAY1, offset: 0 });
+  assert.deepEqual(noSecond, { error: 'That desk is not in this post.' });
   const res = await submitAttempt(store, { postId, userId: 't2_player', napkins: [5, 11, 15, 17], now: DAY1, offset: 0 });
   assert.ok(!('error' in res));
   assert.equal(res.outcome.score, 11);
@@ -245,4 +251,53 @@ void test('a player desk is checked, posted once a day and plays like any other'
   assert.equal(res.rarity.total, 40920);
   // A player desk never moves the streak.
   assert.equal(res.record.streak, 0);
+});
+
+void test('a daily post holds three desks that open in order', async () => {
+  const store = memoryStore();
+  // A post from before the longer desks existed stored only its first desk.
+  await store.hSet(keys.post('t3_old'), { deskId: desk1.id, day: '1', kind: 'daily' });
+  const [big, table] = longDesksForDay(1) as [ReturnType<typeof deskForDay>, ReturnType<typeof deskForDay>];
+  const at = { postId: 't3_old', userId: 't2_u1', now: DAY1, offset: 0 };
+  const init = await loadInit(store, { ...at, username: 'one' });
+  assert.deepEqual(init.levels.map((l) => l.desk.id), [desk1.id, big.id, table.id]);
+  assert.deepEqual(init.levels.map((l) => l.desk.grid.length), [49, 63, 77]);
+  assert.deepEqual(init.levels.map((l) => l.odds.total), [desk1.total, big.total, table.total]);
+
+  // The big desk stays shut until the first desk has a scored attempt, and nothing is written.
+  const shut = await submitAttempt(store, { ...at, level: 1, napkins: big.bestLayout });
+  assert.deepEqual(shut, { error: 'Finish the desk before this one first.' });
+  assert.equal(store.data.get(keys.stats(big.id)), undefined);
+  for (const level of [3, -1, 1.5, '1', null]) {
+    const out = await submitAttempt(store, { ...at, level, napkins: [] });
+    assert.deepEqual(out, { error: 'That desk is not in this post.' }, `level ${JSON.stringify(level)}`);
+  }
+
+  const first = await submitAttempt(store, { ...at, level: 0, napkins: [] });
+  assert.ok(!('error' in first));
+  assert.equal(first.record.streak, 1);
+  // Tile 62 is on the big desk, not on the 7 by 7 one.
+  const wrongDesk = await submitAttempt(store, { ...at, userId: 't2_u2', level: 0, napkins: [62] });
+  assert.deepEqual(wrongDesk, { error: 'That layout is not allowed.' });
+  const second = await submitAttempt(store, { ...at, level: 1, napkins: big.bestLayout });
+  assert.ok(!('error' in second));
+  assert.equal(second.outcome.score, 11);
+  assert.equal(second.heat.length, 63);
+  assert.equal(second.rarity.total, big.total);
+  assert.equal(second.record.plays, 2);
+  assert.equal(second.record.streak, 1, 'only the first desk moves the streak');
+  const third = await submitAttempt(store, { ...at, level: 2, napkins: [] });
+  assert.ok(!('error' in third));
+  assert.equal(third.outcome.wetAt.length, 77);
+  assert.equal(third.record.streak, 1);
+  // The sign counts the first desk only.
+  assert.equal((await store.hGetAll(keys.stats(desk1.id))).played, '1');
+
+  const after = await loadInit(store, { ...at, username: 'one' });
+  const results = after.levels.map((l) => l.result);
+  assert.deepEqual(results.map((r) => r?.outcome.score), [0, 11, 0]);
+  const post = await getPost(store, 't3_old', 1);
+  assert.equal(shareText(post, 0, [results[0]!, null, null]), 'Day 1: saved 0 of 11, better than 0% of layouts. The cat got the laptop.');
+  assert.equal(shareText(post, 1, results), `Day 1, the big desk: saved 11 of 11, better than ${results[1]!.rarity.betterThan}% of layouts. Laptop survived. Day total: 11 of 33.`);
+  assert.equal(shareText(post, 2, results).startsWith('Day 1, the boardroom table: saved 0 of 11'), true);
 });

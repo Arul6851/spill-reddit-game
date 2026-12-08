@@ -53,7 +53,8 @@ html.game-lock body {
   place-items: center;
 }
 .board-fit {
-  width: min(100cqw, calc(100cqh * 740 / 762), 560px);
+  /* --board-h is the drawing's height in desk units: 762 for seven rows, 100 more per extra row. */
+  width: min(100cqw, calc(100cqh * 740 / var(--board-h, 762)), 560px);
 }
 
 .display {
@@ -137,6 +138,51 @@ html.game-lock body {
 }
 .tool:disabled {
   opacity: 0.45;
+}
+/* The desks of a day, as tabs under the title. */
+.level-tab {
+  min-height: 44px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 3px;
+  border-radius: 13px;
+  border: 2.5px solid rgb(43 33 24 / 0.16);
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.level-tab[aria-selected='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-napkin);
+  box-shadow: 0 3px 0 var(--color-ink);
+}
+.level-tab:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.level-tab:focus-visible,
+.sound-btn:focus-visible {
+  outline: 3px solid var(--color-book-blue);
+  outline-offset: 2px;
+}
+.sound-btn {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  margin: -8px -10px -8px 0;
+  border-radius: 13px;
+  background: transparent;
+  cursor: pointer;
 }
 .btn-quiet {
   background: transparent;

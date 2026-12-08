@@ -114,11 +114,14 @@ http
           out = 'error' in r ? { type: 'error', message: r.error, ...(r.postId ? { url: link(r.postId) } : {}) } : { type: 'made', postId: r.postId, url: link(r.postId) };
         }
         else if (url.pathname === '/api/submit') {
-          const r = await game.submitAttempt(store, { postId, userId, napkins: body.napkins, now: NOW, offset });
+          const r = await game.submitAttempt(store, { postId, userId, napkins: body.napkins, level: body.level, now: NOW, offset });
           out = 'error' in r ? { type: 'error', message: r.error } : { type: 'result', result: r };
         } else if (url.pathname === '/api/share') {
           const post = await game.getPost(store, postId, day);
-          await game.markShared(store, post.deskId, userId);
+          const init = await game.loadInit(store, { postId, userId, username: 'preview_user', now: NOW, offset });
+          const level = Number.isInteger(body.level) ? body.level : 0;
+          console.log('[share]', game.shareText(post, level, init.levels.map((l) => l.result)));
+          await game.markShared(store, init.levels[level].desk.id, userId);
           out = { type: 'shared' };
         } else out = { type: 'error', message: 'not found' };
         res.writeHead(200, { 'content-type': 'application/json' });

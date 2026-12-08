@@ -1,4 +1,6 @@
 import deskFile from '../desks.json' with { type: 'json' };
+import bigFile from '../desks-big.json' with { type: 'json' };
+import tableFile from '../desks-table.json' with { type: 'json' };
 import type { Puzzle } from '../../shared/engine.ts';
 import type { DeskKind, PublicDesk } from '../../shared/api.ts';
 
@@ -34,6 +36,9 @@ export type Desk = Puzzle & {
 };
 
 const allDesks = deskFile.desks as Desk[];
+/** The longer desks: 7 by 9 and 7 by 11. Each list is in play order and comes round again when it ends. */
+const bigDesks = bigFile.desks as Desk[];
+const tableDesks = tableFile.desks as Desk[];
 const playable = TRICKS_ENABLED ? allDesks : allDesks.filter((d) => d.kind === 'plain');
 
 /** Day number for a moment in time. `offset` shifts it, for testing only. */
@@ -53,8 +58,13 @@ export function deskForDay(day: number): Desk {
   return playable[(day - 1) % playable.length]!;
 }
 
+/** The two longer desks that go with a day's standard desk: the big desk, then the boardroom table. */
+export function longDesksForDay(day: number): Desk[] {
+  return [bigDesks[(day - 1) % bigDesks.length]!, tableDesks[(day - 1) % tableDesks.length]!];
+}
+
 export function deskById(id: string): Desk | undefined {
-  return allDesks.find((d) => d.id === id);
+  return allDesks.find((d) => d.id === id) ?? bigDesks.find((d) => d.id === id) ?? tableDesks.find((d) => d.id === id);
 }
 
 export function toPublicDesk(d: Desk): PublicDesk {

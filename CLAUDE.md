@@ -8,7 +8,7 @@ The full spec is imported here and is the source of truth: @SPILL_BRIEF.md
 
 Update this section whenever a gate passes. A new session starts from here.
 
-- Current step: M8 checks and M9. M5 is built: the 3D desk is the default view, the 2D desk the fallback (see Decisions).
+- Current step: M8 checks and M9, plus the owner's additions of 8 Dec (three desks a day, sound: see Decisions). M5 is built: the 3D desk is the default view, the 2D desk the fallback.
 - Gates checked on the desktop preview and in unit tests, phone checks pending: M2 (2D game), M3 (server, one scored attempt, counts, heat, record), M4 (posts own desks, daily job, triggers, menu action, sign rule), M7 (desks 3 and 5). Player-made desks (the stretch goal) are built. M1 passed. M0: the playtest runs; the owner's phone check is pending.
 - Live: the day 1 post is t3_1yfd2u3 on r/spilldesk_dev, made by the install/upgrade trigger. Every playtest upload re-runs the trigger and finds it (logged as `[spill] trigger at ...`).
 - Installed: v0.0.4, a private upload of commit cc1dde0 (8 Dec, 03:40 IST), as a release candidate. The playtest is stopped. The installed day offset is 0 (the job and trigger log it: `day 1 (offset 0)`). Watch logs with `npx devvit logs spilldesk_dev`. Starting `npm run dev` again puts a playtest build back on the subreddit; after any later change, upload and install again.
@@ -39,7 +39,7 @@ Update this section whenever a gate passes. A new session starts from here.
 1. Never publish the app. Upload privately only. Never run any script that publishes or launches it publicly. Its name is listed under Commands.
 2. No outside services: no external fetch, no AI or LLM calls at run time, no CDNs, no analytics.
 3. `src/shared/engine.ts` holds every game rule. Import it; never re-implement a rule anywhere else. It may be changed when that makes the game better, but if a change alters any score, update `engine.test.ts` and regenerate `desks.json` in the same commit. `engine.test.ts` must pass before every upload.
-4. `desks.json` is server-only. Client code never imports it. Never send `bestLayout` to a player who has no scored attempt on that desk.
+4. `desks.json`, `desks-big.json` and `desks-table.json` are server-only. Client code never imports them. Never send `bestLayout` to a player who has no scored attempt on that desk.
 5. The server trusts nothing from the client. Identity comes from the Devvit context. Validate with `isValidLayout`, then score with `simulate` on the server.
 6. One scored attempt per player per desk, written once.
 7. Original art only. No emoji, no icon fonts, no brand logos, no third-party images. Fonts are bundled locally with their licence.
@@ -91,11 +91,13 @@ From the template:
 Spill's own files:
 
 - `src/shared/engine.ts`: every game rule. `src/shared/engine.test.ts`: the section 4 expectations.
-- `src/server/desks.json`: the 36 desks with their answers. Server only.
+- `src/server/desks.json`: the 36 standard desks (7 by 7) with their answers. `desks-big.json` (7 by 9) and `desks-table.json` (7 by 11): 36 long desks each. Server only.
 - `src/server/core/desk.ts`: the day rule (`dayNumber`), the full desk for a day (`deskForDay`, server only), and `todaysDesk()`, which returns the desk without its answer. `TRICKS_ENABLED` lives here.
 - `tools/generate-desks.ts`: makes more desks. Run from the repo root; it overwrites `src/server/desks.json`.
+- `tools/generate-long-desks.ts` and `tools/merge-long-desks.ts`: make the long desks. The header of each says how to run it. Each long desk takes a second or more to solve, so run several at once on different seeds and merge.
 - `src/server/core/game.ts`: load, submit, records, player desks. `daily.ts`: the daily job and the sign. `platform.ts`: the Devvit settings and Reddit calls. Routes in `src/server/routes/`.
 - `src/client/Board.tsx` (the desk in SVG), `art.tsx` (hand-drawn pieces), `copy.ts` (section 6 copy), `Editor.tsx` (player desks), `Sign.tsx`.
+- `src/client/sound.ts`: the music and every sound effect, synthesized with Web Audio. `game.tsx` is the only file that calls it.
 - `src/client/Board3D.tsx`: the 3D desk in plain three.js, same props as `Board`. `game.tsx` imports it lazily; `?view=2d` on the game URL forces the 2D desk (for the preview only).
 - `tools/preview/`: the desktop preview harness (not part of the app).
 - `docs/`: the owner's brainstorming exports and hackathon checklist. Not part of the app, not committed.
@@ -129,3 +131,14 @@ Agreed 8 Dec 2026 overnight, under "aim for the main prize":
 - Streak flair is built (8 Dec, 03:20 IST), because the hackathon gives extra credit for flair and streaks. After a scored attempt, if the player's streak is at least 1, the server sets their user flair to `N-day streak` (oak background, dark text) with `reddit.setUserFlair` (checked in `@devvit/reddit`'s types; the docs server was down). It is best effort: a failure only logs `[spill] could not set the flair`. The app account can distinguish comments, so it is a moderator. Not yet seen on Reddit.
 - On a daily post from an earlier day, the result card says "on this desk" instead of "today", and the feed card leaves out "today" and the next-desk time. The init payload carries the current day number (`today`) for this.
 - The feed card of an old daily post or a player desk has a secondary button, `Today's desk: day N`, that opens today's daily post with `navigateTo` (the init payload's `todayPost`). The Devpost demo link will be days old by the end of judging, and this shows judges that a new desk is up.
+
+Agreed 8 Dec 2026, midday, when the owner played it on a phone and found it "too simple and small":
+
+- Three desks a day. A daily post holds its 7 by 7 desk (4 napkins, 6 steps), then the big desk (7 by 9, 5 napkins, 9 steps) and the boardroom table (7 by 11, 5 napkins, 11 steps). A desk opens when the one before it has a scored attempt (a finished practice round when logged out). Each has its own scored attempt, rank, heatmap and perfect replay, all under the desk's own id, so no Redis key changed. The long desks for a post come from its day number (`longDesksForDay`), so posts made before this change have them too.
+- The sign, the streak and the flair count only the 7 by 7 desk. The long desks count as plays in the record. Player desks stay one 7 by 7 desk.
+- Desks are always 7 wide. The engine reads the rows from the grid (`rowsOf`, up to `MAX_ROWS` 11). `W`, `H` and `TILES` are the standard desk's. No score on a 7 by 7 desk changed.
+- The long desks' puddle is four tiles with six or seven empty neighbours, and the generator throws away any desk where the napkins can pen the coffee in by the cup. The first set had a three-tile puddle that five napkins could simply surround.
+- `/api/init` returns `levels` (desk, `odds`, players, result) in place of one desk. `odds` (the score histogram, the total and the number of perfect layouts) goes to everyone: it is not the answer, and it replaces the client's own solve for the rarity line of a practice round. `/api/submit` and `/api/share` take `level`.
+- The result card's main button is `Next: the big desk`. Desks after the first show the day total in place of the sign and the record. `Make a desk` moved from the header into the card. Reopening a post lands on the first desk not yet scored.
+- Sound, which the brief ruled out: the owner asked for music and effects ("entertaining and funny"). Everything is synthesized in `sound.ts` with Web Audio: no audio files, no outside assets. It is on by default, starts at the first tap (browsers hold it back until then), and the speaker button in the header turns it off; the choice is kept in localStorage. The feed card stays silent.
+- The spill on the boardroom table takes 11 steps, about 3.9 s, then 0.9 s before the card.

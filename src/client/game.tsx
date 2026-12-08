@@ -1,17 +1,19 @@
 import './index.css';
 
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { showLoginPrompt, showToast } from '@devvit/web/client';
-import { betterThanPercent, simulate, solve } from '../shared/engine';
+import { betterThanPercent, rowsOf, simulate } from '../shared/engine';
 import type { Outcome } from '../shared/engine';
-import type { InitResponse, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
+import { LEVEL_NAMES } from '../shared/api';
+import type { InitResponse, LevelInit, PublicDesk, ResultPayload, ShareResponse, SubmitResponse } from '../shared/api';
 import { Board, STEP_MS } from './Board';
 import type { BoardMode } from './Board';
 import { C } from './art';
-import { deskTitle, HINT, headline, playersLine, rarityLine } from './copy';
+import { dayTotalLine, HINT, headline, levelTitle, playersLine, rarityLine, TAB_NAMES } from './copy';
 import { Editor } from './Editor';
 import { Sign } from './Sign';
+import { sound } from './sound';
 
 document.documentElement.classList.add('game-lock');
 
@@ -70,14 +72,56 @@ function trickLine(desk: PublicDesk): string | null {
   return null;
 }
 
+// ---------- sound ----------
+
+const subscribeSound = (fn: () => void) => sound.subscribe(fn);
+const soundIsOn = () => sound.isOn();
+
+/** What a spill sounds like: a glug per step, each thing as the coffee reaches it, a ding per thing saved. */
+function spillSounds(desk: PublicDesk, o: Outcome, later: (ms: number, fn: () => void) => void) {
+  sound.mood('spill');
+  sound.play('pour');
+  for (let s = 1; s <= desk.steps; s++) {
+    if (o.wetAt.includes(s)) later((s - 1) * STEP_MS + 40, () => sound.play('glug', 0, s));
+  }
+  for (const ch of o.lost) {
+    let first = 99;
+    for (let t = 0; t < desk.grid.length; t++) if (desk.grid[t] === ch && o.wetAt[t]! >= 0) first = Math.min(first, o.wetAt[t]!);
+    later(Math.max(0, (first - 1) * STEP_MS + STEP_MS * 0.7), () => sound.play(ch === 'L' ? 'laptopLost' : 'itemLost'));
+  }
+  if (desk.kind === 'late-cup') {
+    const tip = Math.max(0, ((desk.cup2Start ?? 3) - 1) * STEP_MS);
+    later(Math.max(0, tip - 450), () => sound.play('paw'));
+    later(tip + 120, () => sound.play('cupTip'));
+  }
+  const end = desk.steps * STEP_MS + 120;
+  o.saved.forEach((_, i) => later(end + i * 110, () => sound.play('tick', 0, i)));
+}
+
+/** The cat has the last word. */
+function outcomeSounds(o: Outcome) {
+  sound.mood('calm');
+  if (o.lost.length === 0) {
+    sound.play('spotless');
+    sound.play('hiss', 0.4);
+  } else if (o.saved.length === 0) {
+    sound.play('totalLoss');
+    sound.play('purr', 1.1);
+  } else sound.play('fine');
+}
+
 export const App = () => {
   const [init, setInit] = useState<InitResponse | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
+  /** Which of the post's desks is on screen, and the player's scored result on each. */
+  const [level, setLevel] = useState(0);
+  const [results, setResults] = useState<(ResultPayload | null)[]>([]);
+  /** Desks finished in practice this visit. Logged-out players open the next desk this way. */
+  const [tried, setTried] = useState<boolean[]>([]);
   const [napkins, setNapkins] = useState<number[]>([]);
   const [shown, setShown] = useState<Outcome | null>(null);
   const [animate, setAnimate] = useState(false);
   const [runKey, setRunKey] = useState(0);
-  const [result, setResult] = useState<ResultPayload | null>(null);
   const [practice, setPractice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [view, setView] = useState<View>('card');
@@ -87,15 +131,50 @@ export const App = () => {
   const busy = useRef(false);
   const timers = useRef<number[]>([]);
 
-  const applyInit = useCallback((data: InitResponse) => {
-    setInit(data);
-    if (data.result) {
-      setResult(data.result);
-      setNapkins(data.result.napkins);
-      setShown(data.result.outcome);
-      setPhase('result');
-    } else setPhase(reducedMotion ? 'place' : 'intro');
+  const clearTimers = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
   }, []);
+  const later = (ms: number, fn: () => void) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
+
+  /** Puts desk `i` on screen: its result card if the player has one, else a fresh desk. */
+  const openLevel = useCallback(
+    (i: number, r: ResultPayload | null) => {
+      clearTimers();
+      setLevel(i);
+      setPractice(false);
+      setSaveError(null);
+      setView('card');
+      setAnimate(false);
+      if (r) {
+        setNapkins(r.napkins);
+        setShown(r.outcome);
+        setPhase('result');
+        sound.mood('calm');
+      } else {
+        setNapkins([]);
+        setShown(null);
+        setPhase(reducedMotion ? 'place' : 'intro');
+        sound.mood('desk');
+      }
+    },
+    [clearTimers]
+  );
+
+  const applyInit = useCallback(
+    (data: InitResponse) => {
+      const rs = data.levels.map((l) => l.result);
+      setInit(data);
+      setResults(rs);
+      // Open on the first desk the player has not scored yet, or on the last one when all are done.
+      const next = rs.findIndex((r) => !r);
+      const start = next === -1 ? rs.length - 1 : next;
+      openLevel(start, rs[start] ?? null);
+    },
+    [openLevel]
+  );
 
   const load = useCallback(() => {
     getInit().then(
@@ -113,29 +192,48 @@ export const App = () => {
 
   useEffect(load, [load]);
 
+  // The opening beat: the paw comes in, the cat says so, the cup goes over.
   useEffect(() => {
     if (phase !== 'intro') return;
-    const t = setTimeout(() => setPhase('place'), 1550);
-    return () => clearTimeout(t);
-  }, [phase]);
+    const ids = [
+      window.setTimeout(() => sound.play('paw'), 80),
+      window.setTimeout(() => sound.play('meow'), 300),
+      window.setTimeout(() => sound.play('cupTip'), 580),
+      window.setTimeout(() => sound.play('pour'), 760),
+      window.setTimeout(() => setPhase('place'), 1550),
+    ];
+    return () => ids.forEach(clearTimeout);
+  }, [phase, level]);
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  // Browsers hold sound back until the first tap. That tap starts it, and the cat says hello if the opening was silent.
+  useEffect(() => {
+    let greeted = false;
+    let poll = 0;
+    const onGesture = () => {
+      const was = sound.ready();
+      sound.unlock();
+      if (greeted) return;
+      greeted = true;
+      if (was) return;
+      let tries = 0;
+      poll = window.setInterval(() => {
+        tries++;
+        if (sound.ready()) {
+          window.clearInterval(poll);
+          sound.play('meow', 0.15);
+        } else if (tries > 20) window.clearInterval(poll);
+      }, 80);
+    };
+    window.addEventListener('pointerdown', onGesture, { passive: true });
+    window.addEventListener('keydown', onGesture);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('pointerdown', onGesture);
+      window.removeEventListener('keydown', onGesture);
+    };
+  }, []);
 
-  function clearTimers() {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  }
-
-  function showOfficial(r: ResultPayload) {
-    clearTimers();
-    setResult(r);
-    setNapkins(r.napkins);
-    setShown(r.outcome);
-    setAnimate(false);
-    setPractice(false);
-    setView('card');
-    setPhase('result');
-  }
+  useEffect(() => clearTimers, [clearTimers]);
 
   if (phase === 'loading' || (!init && phase !== 'error')) {
     return (
@@ -167,11 +265,39 @@ export const App = () => {
     return <Editor onBack={() => setPhase('result')} madeUrl={init.madeToday} onPosted={(url) => setInit((d) => (d ? { ...d, madeToday: url } : d))} />;
   }
 
-  const desk = init.desk;
+  const levels = init.levels;
+  const current: LevelInit = levels[level] ?? levels[0]!;
+  const desk = current.desk;
+  const result = results[level] ?? null;
   const canPlace = phase === 'place';
+  /** A desk opens once the one before it is done: scored when logged in, practised when not. */
+  const isOpen = (i: number) => i === 0 || Boolean(results[i - 1]) || (!init.loggedIn && Boolean(tried[i - 1]));
+  const nextLevel = level + 1 < levels.length && !results[level + 1] ? level + 1 : -1;
+
+  const storeResult = (i: number, r: ResultPayload) => setResults((rs) => rs.map((x, k) => (k === i ? r : x)));
+
+  function showOfficial(r: ResultPayload) {
+    clearTimers();
+    storeResult(level, r);
+    setNapkins(r.napkins);
+    setShown(r.outcome);
+    setAnimate(false);
+    setPractice(false);
+    setView('card');
+    setPhase('result');
+  }
+
+  const pickLevel = (i: number) => {
+    if (i === level || phase === 'spill' || busy.current || !isOpen(i)) return;
+    sound.play(results[i] ? 'tap' : 'unlock');
+    openLevel(i, results[i] ?? null);
+  };
 
   const onTile = (t: number) => {
     if (!canPlace || desk.grid[t] !== '.') return;
+    if (napkins.includes(t)) sound.play('lift');
+    else if (napkins.length >= desk.napkins) sound.play('nope');
+    else sound.play('napkin');
     setNapkins((prev) => {
       if (prev.includes(t)) return prev.filter((x) => x !== t);
       if (prev.length >= desk.napkins) {
@@ -185,10 +311,12 @@ export const App = () => {
   const spill = async () => {
     if (!canPlace || busy.current) return;
     if (napkins.length < desk.napkins) {
+      sound.play('nope');
       setPulse((p) => p + 1);
       return;
     }
     busy.current = true;
+    const at = level;
     const layout = [...napkins];
     const o = simulate(desk, layout);
     setShown(o);
@@ -196,23 +324,32 @@ export const App = () => {
     setRunKey((k) => k + 1);
     setPhase('spill');
     setSaveError(null);
+    if (!reducedMotion) spillSounds(desk, o, later);
     const scored = init.loggedIn && !result && !practice;
     const waitForSpill = new Promise((r) => setTimeout(r, reducedMotion ? 0 : desk.steps * STEP_MS + 900));
     if (!scored) {
       await waitForSpill;
+      setTried((ts) => {
+        const next = [...ts];
+        next[at] = true;
+        return next;
+      });
+      outcomeSounds(o);
       setView('card');
       setPhase('result');
       busy.current = false;
       return;
     }
-    const submit = submitLayout(layout);
+    const submit = submitLayout(layout, at);
     const [out] = await Promise.all([submit, waitForSpill]);
     if (out.type === 'result') {
-      setResult(out.result);
+      storeResult(at, out.result);
       setNapkins(out.result.napkins);
       setShown((cur) => cur ?? out.result.outcome);
+      outcomeSounds(out.result.outcome);
     } else {
       setSaveError(out.message);
+      outcomeSounds(o);
     }
     setView('card');
     setPhase('result');
@@ -222,7 +359,7 @@ export const App = () => {
   const retrySave = async () => {
     if (busy.current) return;
     busy.current = true;
-    const out = await submitLayout(napkins);
+    const out = await submitLayout(napkins, level);
     if (out.type === 'result') {
       setSaveError(null);
       showOfficial(out.result);
@@ -231,6 +368,8 @@ export const App = () => {
   };
 
   const practiceAgain = () => {
+    sound.play('tap');
+    sound.mood('desk');
     setPractice(true);
     setNapkins([]);
     setShown(null);
@@ -241,6 +380,7 @@ export const App = () => {
 
   const back = () => {
     if (!result) return;
+    sound.play('tap');
     showOfficial(result);
   };
 
@@ -253,24 +393,34 @@ export const App = () => {
     setShown(null);
     setNapkins([]);
     setAnimate(false);
-    best.forEach((_, i) => timers.current.push(window.setTimeout(() => setNapkins(best.slice(0, i + 1)), 250 + i * 240)));
-    timers.current.push(
-      window.setTimeout(() => {
-        setShown(simulate(desk, best));
-        setAnimate(!reducedMotion);
-        setRunKey((k) => k + 1);
-      }, 350 + best.length * 240)
+    best.forEach((_, i) =>
+      later(250 + i * 240, () => {
+        sound.play('napkin');
+        setNapkins(best.slice(0, i + 1));
+      })
     );
+    later(350 + best.length * 240, () => {
+      const o = simulate(desk, best);
+      setShown(o);
+      setAnimate(!reducedMotion);
+      setRunKey((k) => k + 1);
+      if (!reducedMotion) {
+        spillSounds(desk, o, later);
+        later(desk.steps * STEP_MS + 700, () => sound.mood('calm'));
+      }
+    });
   };
 
   const share = async () => {
     if (sharing) return;
+    sound.play('tap');
     setSharing(true);
+    const at = level;
     try {
-      const res = await fetch('/api/share', { method: 'POST' });
+      const res = await fetch('/api/share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: at }) });
       const data = (await res.json()) as ShareResponse;
       if (data.type === 'shared') {
-        setResult((r) => (r ? { ...r, shared: true } : r));
+        setResults((rs) => rs.map((x, k) => (k === at && x ? { ...x, shared: true } : x)));
         toast('Shared under the results comment.');
       } else toast(data.message);
     } catch {
@@ -285,24 +435,41 @@ export const App = () => {
   else if (shown && view !== 'heat') mode = { kind: 'spill', wetAt: shown.wetAt, animate, lost: shown.lost, saved: shown.saved };
   const boardNapkins = view === 'heat' ? [] : napkins;
 
-  const showHint = init.firstVisit && !practice && (phase === 'intro' || phase === 'place' || phase === 'spill');
+  const showHint = init.firstVisit && level === 0 && !practice && (phase === 'intro' || phase === 'place' || phase === 'spill');
   const trick = trickLine(desk);
   const isPractice = practice || !init.loggedIn;
   const settled = phase === 'result';
+  const isToday = init.kind === 'daily' && init.day >= init.today;
+  const next = nextLevel !== -1 && isOpen(nextLevel) ? { name: LEVEL_NAMES[nextLevel] ?? 'the next desk', go: () => pickLevel(nextLevel) } : null;
+  const boardProps = {
+    desk,
+    napkins: boardNapkins,
+    mode,
+    runKey,
+    heat: view === 'heat' ? (result?.heat ?? null) : null,
+    heatPlayers: result?.today.players,
+    heatMine: result?.napkins,
+    interactive: canPlace,
+    onTile,
+    onSkipIntro: () => setPhase('place'),
+  };
 
   return (
     <div className="mx-auto flex h-[100dvh] w-full max-w-[540px] flex-col">
       <header className="px-4 pb-1 pt-3">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className={`display min-w-0 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{deskTitle(init)}</h1>
-          {settled && view === 'card' && init.loggedIn && result && !practice && (
-            <button className="btn btn-secondary btn-small shrink-0" onClick={() => setPhase('edit')}>
-              {init.madeToday ? 'Your desk' : 'Make a desk'}
-            </button>
-          )}
+        <div className="flex items-center justify-between gap-2">
+          <h1 className={`display min-w-0 leading-tight ${settled ? 'text-[19px]' : 'text-[22px]'}`}>{levelTitle(init, level)}</h1>
+          <SoundButton />
         </div>
+        {levels.length > 1 && (
+          <div className="mt-1.5 grid grid-cols-[1fr_1fr_1.18fr] gap-1.5" role="tablist" aria-label="The desks of this day">
+            {levels.map((l, i) => (
+              <LevelTab key={l.desk.id} index={i} rows={rowsOf(l.desk.grid)} result={results[i] ?? null} selected={i === level} open={isOpen(i)} onPick={() => pickLevel(i)} />
+            ))}
+          </div>
+        )}
         {!settled && (
-          <div className="mt-0.5 flex items-start justify-between gap-3">
+          <div className="mt-1.5 flex items-start justify-between gap-3">
             <p className="min-w-0 pt-0.5 text-[14px] leading-snug opacity-80">
               Coffee spreads {desk.steps} steps.{trick ? ` ${trick}` : ''}
             </p>
@@ -328,35 +495,12 @@ export const App = () => {
 
       {use3D && Board3D ? (
         <main className="board-area min-h-0 flex-1 py-1">
-          <Board3D
-            desk={desk}
-            napkins={boardNapkins}
-            mode={mode}
-            runKey={runKey}
-            heat={view === 'heat' ? (result?.heat ?? null) : null}
-            heatPlayers={result?.today.players}
-            heatMine={result?.napkins}
-            interactive={canPlace}
-            onTile={onTile}
-            onSkipIntro={() => setPhase('place')}
-            onFail={() => setUse3D(false)}
-          />
+          <Board3D key={desk.id} {...boardProps} onFail={() => setUse3D(false)} />
         </main>
       ) : (
         <main className="board-area min-h-0 flex-1 px-3 py-1">
-          <div className="board-fit">
-            <Board
-              desk={desk}
-              napkins={boardNapkins}
-              mode={mode}
-              runKey={runKey}
-              heat={view === 'heat' ? (result?.heat ?? null) : null}
-              heatPlayers={result?.today.players}
-              heatMine={result?.napkins}
-              interactive={canPlace}
-              onTile={onTile}
-              onSkipIntro={() => setPhase('place')}
-            />
+          <div className="board-fit" style={{ ['--board-h' as string]: rowsOf(desk.grid) * 100 + 62 }}>
+            <Board key={desk.id} {...boardProps} />
           </div>
         </main>
       )}
@@ -365,11 +509,11 @@ export const App = () => {
         isPractice || !result ? (
           <PracticeCard
             outcome={shown}
-            desk={desk}
-            napkins={desk.napkins}
+            level={current}
             result={result}
             loggedIn={init.loggedIn}
             saveError={saveError}
+            next={next}
             onRetry={() => void retrySave()}
             onPractice={practiceAgain}
             onBack={back}
@@ -377,10 +521,21 @@ export const App = () => {
         ) : (
           <ResultCard
             result={result}
-            isToday={init.kind === 'daily' && init.day >= init.today}
+            first={level === 0}
+            isToday={isToday}
             napkinsPerDesk={desk.napkins}
+            dayTotal={dayTotalLine(results)}
+            next={next}
             sharing={sharing}
-            onHeat={() => setView('heat')}
+            makeLabel={init.loggedIn ? (init.madeToday ? 'Your desk' : 'Make a desk') : null}
+            onMake={() => {
+              sound.play('tap');
+              setPhase('edit');
+            }}
+            onHeat={() => {
+              sound.play('tap');
+              setView('heat');
+            }}
             onPerfect={watchPerfect}
             onPractice={practiceAgain}
             onShare={() => void share()}
@@ -400,7 +555,14 @@ export const App = () => {
         </footer>
       ) : (
         <footer className="flex gap-3 px-4 pb-4 pt-2">
-          <button className="btn btn-secondary flex-1 text-[16px]" onClick={() => setNapkins([])} disabled={!canPlace || napkins.length === 0}>
+          <button
+            className="btn btn-secondary flex-1 text-[16px]"
+            onClick={() => {
+              sound.play('lift');
+              setNapkins([]);
+            }}
+            disabled={!canPlace || napkins.length === 0}
+          >
             Clear napkins
           </button>
           <button className="btn btn-primary flex-[1.35] text-[18px]" onClick={() => void spill()} disabled={!canPlace}>
@@ -419,17 +581,69 @@ async function getInit(): Promise<InitResponse> {
   return data;
 }
 
-async function submitLayout(napkins: number[]): Promise<SubmitResponse> {
+async function submitLayout(napkins: number[], level: number): Promise<SubmitResponse> {
   try {
     const res = await fetch('/api/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ napkins }),
+      body: JSON.stringify({ napkins, level }),
     });
     return (await res.json()) as SubmitResponse;
   } catch {
     return { type: 'error', message: 'Could not save your spill. Check your connection and try again.' };
   }
+}
+
+/** The speaker in the corner. Music and effects go on and off together, and the choice is remembered. */
+function SoundButton() {
+  const on = useSyncExternalStore(subscribeSound, soundIsOn);
+  return (
+    <button
+      type="button"
+      className="sound-btn"
+      aria-label={on ? 'Turn the sound off' : 'Turn the sound on'}
+      aria-pressed={on}
+      onClick={() => {
+        sound.setOn(!on);
+        sound.unlock();
+        if (!on) sound.play('tick', 0.05, 2);
+      }}
+    >
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke={C.ink} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3.5 10.2h3.6l5.4-4.4v14.4l-5.4-4.4H3.5z" fill={on ? C.paw : C.napkin} />
+        {on ? (
+          <>
+            <path d="M16.4 9.6a4.6 4.6 0 0 1 0 6.8" />
+            <path d="M19.4 6.8a8.6 8.6 0 0 1 0 12.4" />
+          </>
+        ) : (
+          <path d="M16.6 10.2l5.6 5.6M22.2 10.2l-5.6 5.6" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
+/** One desk of the day: a small desk as long as the real one, its name, and the score once it is played. */
+function LevelTab(props: { index: number; rows: number; result: ResultPayload | null; selected: boolean; open: boolean; onPick: () => void }) {
+  const { index, rows, result: r } = props;
+  const name = TAB_NAMES[index] ?? `Desk ${index + 1}`;
+  const tall = 6 + rows;
+  const label = r ? `${name}: ${r.outcome.score} of ${r.outcome.maxScore}` : props.open ? name : `${name}: finish the desk before it first`;
+  return (
+    <button type="button" role="tab" aria-selected={props.selected} aria-label={label} className="level-tab" disabled={!props.open} onClick={props.onPick}>
+      {r ? (
+        <span className="display grid h-[21px] min-w-[20px] shrink-0 place-items-center rounded-[7px] px-1 text-[13px] leading-none text-napkin" style={{ background: r.outcome.laptopSaved ? C.saved : C.lost }}>
+          {r.outcome.score}
+        </span>
+      ) : (
+        <svg width="14" height="20" viewBox="0 0 14 20" aria-hidden="true">
+          <rect x="1.5" y={(20 - tall) / 2} width="11" height={tall} rx="2.5" fill={C.oak} stroke={C.ink} strokeWidth="1.8" strokeDasharray={props.open ? undefined : '2.4 2'} />
+        </svg>
+      )}
+      <span className="min-w-0 truncate">{name}</span>
+    </button>
+  );
 }
 
 function Pips({ total, left, pulse, dim }: { total: number; left: number; pulse: number; dim: boolean }) {
@@ -458,39 +672,60 @@ function Score({ score, max }: { score: number; max: number }) {
   );
 }
 
+type Next = { name: string; go: () => void } | null;
+
 function ResultCard(props: {
   result: ResultPayload;
-  /** Today's daily desk, as opposed to a player's desk or an old one. */
+  /** The first desk of the post: the one the sign and the streak count. */
+  first: boolean;
+  /** Today's daily post, as opposed to a player's desk or an old one. */
   isToday: boolean;
   napkinsPerDesk: number;
+  /** The day's score over every desk played, once there is more than one. */
+  dayTotal: string | null;
+  /** The next desk of the day, while the player has not scored it. */
+  next: Next;
   sharing: boolean;
+  makeLabel: string | null;
+  onMake: () => void;
   onHeat: () => void;
   onPerfect: () => void;
   onPractice: () => void;
   onShare: () => void;
 }) {
-  const { result: r } = props;
+  const { result: r, next } = props;
   const o = r.outcome;
+  const shareButton = (primary: boolean) => (
+    <button className={`btn ${primary ? 'btn-primary' : 'btn-secondary'} btn-card`} onClick={props.onShare} disabled={r.shared || props.sharing}>
+      {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share my result'}
+    </button>
+  );
   return (
-    <section className="sheet result-card max-h-[calc(100dvh-56px)] overflow-y-auto rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
+    <section className="sheet result-card max-h-[calc(100dvh-108px)] overflow-y-auto rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-3 pt-3.5" aria-live="polite">
       <h2 className="display text-[19px] leading-[1.22]">{headline(o)}</h2>
       <div className="mt-2 flex items-center gap-3.5">
         <Score score={o.score} max={o.maxScore} />
         <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, r.rarity.betterThan, r.rarity.total, r.rarity.bestCount, props.napkinsPerDesk)}</p>
       </div>
       <p className="mt-1.5 text-[14.5px] leading-snug">{playersLine(r.today, props.isToday)}</p>
-      <div className="mt-2.5">
-        <Sign
-          days={r.sign.daysSince}
-          note={props.isToday ? `So far, ${r.today.laptopPercent}% of players have saved the laptop today.` : `So far, ${r.today.laptopPercent}% of players have saved the laptop on this desk.`}
-          compact
-        />
-      </div>
-      <dl className="mt-2.5 grid grid-cols-3 text-center">
-        <Stat value={String(r.record.streak)} label="day streak" />
-        <Stat value={String(r.record.laptopsSaved)} label={r.record.laptopsSaved === 1 ? 'laptop saved' : 'laptops saved'} />
-        <Stat value={`${r.record.avgBetterThan}%`} label="average rarity" />
-      </dl>
+      {props.first ? (
+        <>
+          <div className="mt-2.5">
+            <Sign
+              days={r.sign.daysSince}
+              note={props.isToday ? `So far, ${r.today.laptopPercent}% of players have saved the laptop today.` : `So far, ${r.today.laptopPercent}% of players have saved the laptop on this desk.`}
+              compact
+            />
+          </div>
+          <dl className="mt-2.5 grid grid-cols-3 text-center">
+            <Stat value={String(r.record.streak)} label="day streak" />
+            <Stat value={String(r.record.laptopsSaved)} label={r.record.laptopsSaved === 1 ? 'laptop saved' : 'laptops saved'} />
+            <Stat value={`${r.record.avgBetterThan}%`} label="average rarity" />
+          </dl>
+        </>
+      ) : (
+        props.dayTotal && <p className="display mt-2 text-[16px] leading-snug">{props.dayTotal}</p>
+      )}
       <div className="mt-2.5 grid grid-cols-2 gap-2">
         <button className="btn btn-secondary btn-card" onClick={props.onHeat}>
           Where everyone put napkins
@@ -498,14 +733,37 @@ function ResultCard(props: {
         <button className="btn btn-secondary btn-card" onClick={props.onPerfect}>
           Watch the perfect save
         </button>
-        <button className="btn btn-secondary btn-card" onClick={props.onPractice}>
-          Practice again
-        </button>
-        <button className="btn btn-primary btn-card" onClick={props.onShare} disabled={r.shared || props.sharing}>
-          {r.shared ? 'Shared' : props.sharing ? 'Sharing' : 'Share my result'}
-        </button>
+        {next ? (
+          <>
+            {shareButton(false)}
+            <button className="btn btn-primary btn-card" onClick={next.go}>
+              Next: {next.name}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="btn btn-secondary btn-card" onClick={props.onPractice}>
+              Practice again
+            </button>
+            {shareButton(true)}
+          </>
+        )}
       </div>
-      {!r.shared && <p className="mt-1.5 text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under the pinned results comment.</p>}
+      {(next || props.makeLabel) && (
+        <div className="flex justify-center gap-6">
+          {next && (
+            <button className="btn-quiet text-[14.5px]" onClick={props.onPractice}>
+              Practice again
+            </button>
+          )}
+          {props.makeLabel && (
+            <button className="btn-quiet text-[14.5px]" onClick={props.onMake}>
+              {props.makeLabel}
+            </button>
+          )}
+        </div>
+      )}
+      {!r.shared && <p className="text-center text-[12px] leading-tight opacity-70">Sharing posts a reply from your account under the pinned results comment.</p>}
     </section>
   );
 }
@@ -522,37 +780,38 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 function PracticeCard(props: {
   outcome: Outcome;
-  desk: PublicDesk;
-  napkins: number;
+  level: LevelInit;
   result: ResultPayload | null;
   loggedIn: boolean;
   saveError: string | null;
+  next: Next;
   onRetry: () => void;
   onPractice: () => void;
   onBack: () => void;
 }) {
   const o = props.outcome;
   const r = props.result;
-  // Without a scored attempt there is no histogram from the server, so count the layouts here.
-  // The desk is public; only the rarity line is shown, never the answer.
-  const own = useMemo(() => (r ? null : solve(props.desk)), [r, props.desk]);
-  const hist = r ? r.hist : own!.hist;
-  const total = r ? r.rarity.total : own!.total;
-  const bestCount = r ? r.rarity.bestCount : own!.bestCount;
+  // How rare the score is comes from the desk's counts. They say nothing about where the napkins go.
+  const { hist, total, bestCount } = props.level.odds;
   return (
     <section className="sheet result-card rounded-t-[26px] border-t-[2.5px] border-ink bg-napkin px-4 pb-4 pt-3.5" aria-live="polite">
       <h2 className="display text-[19px] leading-[1.22]">{headline(o)}</h2>
       <div className="mt-2 flex items-center gap-3.5">
         <Score score={o.score} max={o.maxScore} />
-        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.napkins)}</p>
+        <p className="text-[14px] leading-snug">{rarityLine(o.score, o.maxScore, betterThanPercent(hist, total, o.score), total, bestCount, props.level.desk.napkins)}</p>
       </div>
       {props.saveError ? (
         <p className="mt-2 text-[15px] leading-snug" style={{ color: C.lost }}>
           {props.saveError}
         </p>
+      ) : props.loggedIn ? (
+        <p className="mt-2 text-[15px] leading-snug opacity-80">Practice round. It does not change your result.</p>
       ) : (
-        <p className="mt-2 text-[15px] leading-snug opacity-80">
-          {props.loggedIn ? 'Practice round. It does not change your result.' : 'Practice round. Your score was not saved.'}
+        <p className="mt-2 text-[15px] leading-snug">
+          Practice round. Your score was not saved.{' '}
+          <button className="underline underline-offset-2" onClick={login}>
+            Log in to make it count.
+          </button>
         </p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -569,6 +828,10 @@ function PracticeCard(props: {
           <button className="btn btn-primary text-[15px]" onClick={props.onBack}>
             Back to your result
           </button>
+        ) : props.next && !props.saveError ? (
+          <button className="btn btn-primary text-[15px] leading-tight" onClick={props.next.go}>
+            Next: {props.next.name}
+          </button>
         ) : !props.loggedIn ? (
           <button className="btn btn-primary text-[15px]" onClick={login}>
             Log in to make it count
@@ -578,7 +841,6 @@ function PracticeCard(props: {
     </section>
   );
 }
-
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

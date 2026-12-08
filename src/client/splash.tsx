@@ -4,9 +4,10 @@ import { StrictMode, useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
+import { LEVEL_NAMES } from '../shared/api';
 import type { InitResponse } from '../shared/api';
 import { C, Cup, Laptop, Paw } from './art';
-import { deskTitle, PITCH } from './copy';
+import { deskTitle, PITCH, word } from './copy';
 import { Sign } from './Sign';
 
 /** Feed card art: the paw mid-push, the puddle reaching for the laptop. */
@@ -70,8 +71,30 @@ export const Splash = () => {
     })();
   }, []);
 
-  const r = data?.result;
   const open = (e: MouseEvent) => requestExpandedMode(e.nativeEvent, 'game');
+
+  // A daily post has three desks. The button leads to the next one the player has not scored.
+  const levels = data?.levels ?? [];
+  const done = levels.flatMap((l) => (l.result ? [l.result.outcome] : []));
+  const next = levels.findIndex((l) => !l.result);
+  const left = levels.length - done.length;
+  const isToday = data?.kind === 'daily' && data.day >= data.today;
+  let label = 'Play';
+  let line = '';
+  if (done.length > 0) {
+    label = left === 0 ? (levels.length > 1 ? 'See your results' : 'See your result') : `Play ${LEVEL_NAMES[next] ?? 'the next desk'}`;
+    const score = done.reduce((n, o) => n + o.score, 0);
+    const max = done.reduce((n, o) => n + o.maxScore, 0);
+    line = `You saved ${score} of ${max}${isToday ? ' today' : ''}.`;
+    if (left > 0) line += ` ${word(left).replace(/^./, (c) => c.toUpperCase())} more ${left === 1 ? 'desk' : 'desks'} to go.`;
+    else if (isToday) line += ` Next ${levels.length > 1 ? 'desks' : 'desk'} in ${untilNext()}.`;
+  } else if (data) {
+    const first = levels[0];
+    const players = first?.players ?? 0;
+    const tried = players > 0 ? `${players} ${players === 1 ? 'player' : 'players'} so far, ${first?.laptopPercent ?? 0}% saved the laptop.` : '';
+    if (levels.length > 1) line = tried ? `Three desks${isToday ? ' today' : ''}. ${tried}` : `Three desks${isToday ? ' today' : ''}, each longer than the last.`;
+    else line = tried;
+  }
 
   return (
     <div className="mx-auto flex h-full min-h-[100dvh] max-w-[460px] flex-col px-4 pb-4 pt-3">
@@ -93,15 +116,9 @@ export const Splash = () => {
       )}
       <div className="mt-auto pt-3">
         <button className="btn btn-primary w-full text-[20px]" style={{ minHeight: 54 }} onClick={open}>
-          {r ? 'See your result' : 'Play'}
+          {label}
         </button>
-        <p className="mt-2 min-h-[20px] text-center text-[14.5px] opacity-85">
-          {r
-            ? `You saved ${r.outcome.score} of ${r.outcome.maxScore}${data?.kind === 'daily' && data.day >= data.today ? ` today. Next desk in ${untilNext()}.` : ''}`
-            : data && data.players > 0
-              ? `${data.players} ${data.players === 1 ? 'player has' : 'players have'} tried this desk. ${data.laptopPercent}% saved the laptop.`
-              : ''}
-        </p>
+        <p className="mt-2 min-h-[20px] text-center text-[14.5px] leading-snug opacity-85">{line}</p>
       </div>
     </div>
   );

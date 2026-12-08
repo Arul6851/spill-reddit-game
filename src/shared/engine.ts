@@ -7,15 +7,21 @@
  */
 
 export const W = 7;
+/** Rows and tiles of the standard desk. The longer desks have more rows: see `rowsOf`. */
 export const H = 7;
 export const TILES = W * H;
+/** The longest desk there is. */
+export const MAX_ROWS = 11;
+
+/** How many rows a grid has. Every desk is W tiles wide. */
+export const rowsOf = (grid: string): number => grid.length / W;
 
 /** Points per item. An item is lost if any tile it covers gets wet. */
 export const POINTS: Record<string, number> = { L: 5, P: 3, N: 2, C: 1 };
 export const MAX_SCORE = 11;
 
 /**
- * grid: TILES characters, row by row from the top-left corner.
+ * grid: W characters per row, row by row from the top-left corner. 7 rows on the standard desk, up to MAX_ROWS.
  *   '.' empty desk        'B' books (coffee cannot pass)
  *   'L' laptop (2 tiles)  'P' phone   'N' notebook   'C' cookie
  *   '~' the first puddle, wet at step 0
@@ -69,13 +75,14 @@ type Prep = {
 };
 
 function prepare(p: Puzzle): Prep {
-  if (p.grid.length !== TILES) throw new Error('grid must have ' + TILES + ' tiles');
-  const blockedBase = new Uint8Array(TILES);
+  const tiles = p.grid.length;
+  if (tiles % W !== 0 || tiles < W || tiles > W * MAX_ROWS) throw new Error('grid must have 1 to ' + MAX_ROWS + ' rows of ' + W + ' tiles');
+  const blockedBase = new Uint8Array(tiles);
   const src0: number[] = [];
   const src2: number[] = [];
   const free: number[] = [];
   const byItem: Record<string, number[]> = {};
-  for (let i = 0; i < TILES; i++) {
+  for (let i = 0; i < tiles; i++) {
     const ch = p.grid[i];
     if (ch === 'B') blockedBase[i] = 1;
     else if (ch === '~') src0.push(i);
@@ -95,6 +102,7 @@ function spread(p: Puzzle, prep: Prep, napkins: number[], wet: Int8Array, blocke
   blocked.set(prep.blockedBase);
   for (let i = 0; i < napkins.length; i++) blocked[napkins[i]] = 1;
   wet.fill(-1);
+  const lastRow = wet.length - W;
   let qh = 0;
   let qt = 0;
   for (const s of prep.src0) { wet[s] = 0; queue[qt++] = s; }
@@ -107,7 +115,7 @@ function spread(p: Puzzle, prep: Prep, napkins: number[], wet: Int8Array, blocke
       if (x > 0) { const n = c - 1; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
       if (x < W - 1) { const n = c + 1; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
       if (c >= W) { const n = c - W; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
-      if (c < TILES - W) { const n = c + W; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
+      if (c < lastRow) { const n = c + W; if (!blocked[n] && wet[n] === -1) { wet[n] = t + 1; queue[qt++] = n; } }
     }
     if (prep.start2 === t + 1) for (const s of prep.src2) { if (wet[s] === -1) { wet[s] = t + 1; queue[qt++] = s; } }
   }
@@ -143,8 +151,9 @@ export function isValidLayout(p: Puzzle, napkins: unknown): napkins is number[] 
 /** Run one spill. `napkins` are tile indexes; validate them first with isValidLayout. */
 export function simulate(p: Puzzle, napkins: number[]): Outcome {
   const prep = prepare(p);
-  const wet = new Int8Array(TILES);
-  spread(p, prep, napkins, wet, new Uint8Array(TILES), new Int16Array(TILES));
+  const tiles = p.grid.length;
+  const wet = new Int8Array(tiles);
+  spread(p, prep, napkins, wet, new Uint8Array(tiles), new Int16Array(tiles));
   const saved: string[] = [];
   const lost: string[] = [];
   let score = 0;
@@ -156,14 +165,18 @@ export function simulate(p: Puzzle, napkins: number[]): Outcome {
   return { wetAt: Array.from(wet), score, maxScore: prep.maxScore, laptopSaved: saved.indexOf('L') !== -1, saved, lost };
 }
 
-/** Try every layout that uses all the napkins. About 40,000 layouts for a normal desk; run it on the server or offline, never per frame. */
+/**
+ * Try every layout that uses all the napkins. About 40,000 layouts for a standard desk and millions
+ * for the long ones, so run those offline only. Never per frame.
+ */
 export function solve(p: Puzzle): Solution {
   const prep = prepare(p);
   const free = prep.free;
   const k = Math.min(p.napkins, free.length);
-  const wet = new Int8Array(TILES);
-  const blocked = new Uint8Array(TILES);
-  const queue = new Int16Array(TILES);
+  const tiles = p.grid.length;
+  const wet = new Int8Array(tiles);
+  const blocked = new Uint8Array(tiles);
+  const queue = new Int16Array(tiles);
   const hist: number[] = new Array(MAX_SCORE + 1).fill(0);
   const bestLayouts: number[][] = [];
   let best = -1;

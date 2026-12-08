@@ -1,5 +1,6 @@
 // UI copy from section 6 of the brief, plus the small helpers that fill it in.
 import type { Outcome } from '../shared/engine';
+import { LEVEL_NAMES } from '../shared/api';
 import type { TodayStats } from '../shared/api';
 
 const NAMES: Record<string, string> = { L: 'laptop', P: 'phone', N: 'notebook', C: 'cookie' };
@@ -50,6 +51,24 @@ export function playersLine(t: TodayStats, today: boolean): string {
 /** "Day 12: Deadline day" or "u/name's desk". */
 export function deskTitle(d: { kind: 'daily' | 'community'; author: string | null; day: number; dayTitle: string }): string {
   return d.kind === 'community' ? `u/${d.author ?? 'someone'}'s desk` : `Day ${d.day}: ${d.dayTitle}`;
+}
+
+/** The header over one desk of a daily post: the first keeps the day's title, the longer ones are named. */
+export function levelTitle(d: { kind: 'daily' | 'community'; author: string | null; day: number; dayTitle: string }, level: number): string {
+  return level > 0 && d.kind === 'daily' ? `Day ${d.day}: ${LEVEL_NAMES[level] ?? 'another desk'}` : deskTitle(d);
+}
+
+/** The three desks as tabs. */
+export const TAB_NAMES = ['Your desk', 'Big desk', 'Boardroom'];
+
+/** "Day total so far: 19 of 22 on two desks." Null until a second desk is done. */
+export function dayTotalLine(results: ({ outcome: Outcome } | null)[]): string | null {
+  const done = results.filter((r) => r !== null);
+  if (done.length < 2) return null;
+  const score = done.reduce((n, r) => n + r.outcome.score, 0);
+  const max = done.reduce((n, r) => n + r.outcome.maxScore, 0);
+  if (done.length < results.length) return `Day total so far: ${score} of ${max} on ${word(done.length)} desks.`;
+  return score === max ? `Day total: ${score} of ${max}. Spotless on all ${word(done.length)} desks.` : `Day total: ${score} of ${max} on all ${word(done.length)} desks.`;
 }
 
 export const HINT = "Tap tiles to drop napkins. Coffee can't cross napkins or books.";

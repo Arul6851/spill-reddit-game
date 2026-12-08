@@ -32,7 +32,7 @@ import {
 } from 'three';
 import type { Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { W, H } from '../shared/engine';
+import { W, rowsOf } from '../shared/engine';
 import type { PublicDesk } from '../shared/api';
 import { fromMug, ITEM_NAMES, layoutOf, sourceOf, STEP_MS } from './Board';
 import type { BoardMode, BoardProps, Layout } from './Board';
@@ -393,6 +393,8 @@ class DeskScene {
   readonly scene = new Scene();
   readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
   readonly lay: Layout;
+  /** Rows of this desk: 7 on the standard desk, more on the long ones. */
+  private readonly rows: number;
   private w = 1;
   private h = 1;
   private scale = 1;
@@ -422,6 +424,7 @@ class DeskScene {
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.setClearColor(0x000000, 0);
     this.lay = layoutOf(desk);
+    this.rows = rowsOf(desk.grid);
     shared = new Map();
     const s = this.scene;
 
@@ -431,17 +434,16 @@ class DeskScene {
     s.add(sun);
 
     // The desk: an oak top on a thicker card edge, with a little grain.
-    const top = new Mesh(slab(W + 2 * PAD, H + 2 * PAD, THICK, 0.4, 0.06), [lam(C.oak), lam(C.edge)]);
-    top.position.set(W / 2, -THICK, H / 2);
+    const top = new Mesh(slab(W + 2 * PAD, this.rows + 2 * PAD, THICK, 0.4, 0.06), [lam(C.oak), lam(C.edge)]);
+    top.position.set(W / 2, -THICK, this.rows / 2);
     s.add(top);
     // Everything that never moves goes into one group, merged at the end.
     const still = new Group();
     const grainMat = basicS(C.edge, 0.4);
-    for (const [z, a, ph] of [
-      [1.18, 0.09, 0.4],
-      [3.34, 0.08, 2.1],
-      [5.52, 0.1, 4.0],
-    ] as const) {
+    // A line of grain about every two rows, as many as the desk is long.
+    const lines: [number, number, number][] = [];
+    for (let i = 0; 1.18 + i * 2.17 < this.rows - 0.6; i++) lines.push([1.18 + i * 2.17, [0.09, 0.08, 0.1][i % 3]!, [0.4, 2.1, 4.0][i % 3]! + i]);
+    for (const [z, a, ph] of lines) {
       const g = new Mesh(grain(z, a, ph, 0.032), grainMat);
       g.position.y = 0.001;
       g.renderOrder = 1;
@@ -514,8 +516,8 @@ class DeskScene {
       s.add(rig);
     }
 
-    this.camera.position.set(W / 2, 30 * SIN, H / 2 + 30 * COS);
-    this.camera.lookAt(W / 2, 0, H / 2);
+    this.camera.position.set(W / 2, 30 * SIN, this.rows / 2 + 30 * COS);
+    this.camera.lookAt(W / 2, 0, this.rows / 2);
     canvas.addEventListener('webglcontextlost', this.lost);
   }
 
@@ -560,8 +562,8 @@ class DeskScene {
     this.renderer.setSize(w, h, false);
     // Fit the desk, with room above for the laptop lid on the back row.
     const halfX = W / 2 + PAD + 0.1;
-    const yTop = 0.5 * COS + (H / 2 + PAD) * SIN + 0.08;
-    const yBottom = -THICK * COS - (H / 2 + PAD) * SIN - 0.08;
+    const yTop = 0.5 * COS + (this.rows / 2 + PAD) * SIN + 0.08;
+    const yBottom = -THICK * COS - (this.rows / 2 + PAD) * SIN - 0.08;
     this.scale = Math.min(w / (2 * halfX), h / (yTop - yBottom));
     this.base = { x: 0, y: (yTop + yBottom) / 2 };
     this.cam = { zoom: this.cam.zoom, x: this.base.x, y: this.base.y };
@@ -589,13 +591,13 @@ class DeskScene {
   /** CSS px of a world point, with the camera at rest. */
   private px(x: number, y: number, z: number) {
     const vx = x - W / 2;
-    const vy = y * COS - (z - H / 2) * SIN;
+    const vy = y * COS - (z - this.rows / 2) * SIN;
     return { x: this.w / 2 + (vx - this.base.x) * this.scale, y: this.h / 2 - (vy - this.base.y) * this.scale };
   }
 
   viewInfo(): ViewInfo {
     const a = this.px(0, 0, 0);
-    const b = this.px(W, 0, H);
+    const b = this.px(W, 0, this.rows);
     const ticks: ViewInfo['ticks'] = {};
     for (const it of this.items) ticks[it.ch] = this.px(it.tick.x, it.tick.y, it.tick.z);
     const c2 = this.cup2;
@@ -720,7 +722,7 @@ class DeskScene {
     const anim = animate && !reducedMotion;
 
     // Which tiles are wet, and when.
-    const wetAt: number[] = spill ? spill.wetAt : Array.from({ length: W * H }, (_, t) => (lay.puddle.includes(t) || (twoCupsNow && lay.cup2.includes(t)) ? 0 : -1));
+    const wetAt: number[] = spill ? spill.wetAt : Array.from({ length: W * this.rows }, (_, t) => (lay.puddle.includes(t) || (twoCupsNow && lay.cup2.includes(t)) ? 0 : -1));
     this.buildCoffee(wetAt, mode, anim && (mode.kind === 'intro' || Boolean(spill?.animate)));
 
     // Items: tinted when lost, with one shake as the coffee reaches them.
@@ -781,13 +783,13 @@ class DeskScene {
       let near = 99;
       for (const t of laptopTiles) {
         for (const n of [col(t) > 0 ? t - 1 : -1, col(t) < W - 1 ? t + 1 : -1, t - W, t + W]) {
-          if (n >= 0 && n < W * H && !laptopTiles.includes(n) && wetAt[n]! > 0) near = Math.min(near, wetAt[n]!);
+          if (n >= 0 && n < W * this.rows && !laptopTiles.includes(n) && wetAt[n]! > 0) near = Math.min(near, wetAt[n]!);
         }
       }
       if (near <= desk.steps) {
         const lp = this.items.find((i) => i.ch === 'L')!.wrap.position;
         const fx = (lp.x - W / 2) * 0.22;
-        const fy = (0.15 * COS - (lp.z - H / 2) * SIN) * 0.22 + this.base.y * 0.78;
+        const fy = (0.15 * COS - (lp.z - this.rows / 2) * SIN) * 0.22 + this.base.y * 0.78;
         const start = Math.max(0, (near - 1) * STEP_MS);
         const end = desk.steps * STEP_MS + 150;
         this.add('camera', start, 520, (p) => {
@@ -808,7 +810,7 @@ class DeskScene {
   private buildCoffee(wetAt: number[], mode: BoardMode, animate: boolean) {
     this.coffee.traverse((o) => (o as Mesh).geometry?.dispose());
     this.coffee.clear();
-    const wet = (t: number) => t >= 0 && t < W * H && wetAt[t]! >= 0;
+    const wet = (t: number) => t >= 0 && t < W * this.rows && wetAt[t]! >= 0;
     const R = 0.34;
     const mat = coffeeMat();
     const geos = new Map<string, BufferGeometry>();
@@ -817,7 +819,7 @@ class DeskScene {
     const fill = intro
       ? new Map([...(lay.cup ? fromMug(lay.puddle, lay.cup.tile) : []), ...(lay.cup2At && (this.desk.kind === 'two-cups' || (this.desk.cup2Start ?? 0) === 0) ? fromMug(lay.cup2, lay.cup2At.tile) : [])])
       : null;
-    for (let t = 0; t < W * H; t++) {
+    for (let t = 0; t < W * this.rows; t++) {
       const step = wetAt[t]!;
       if (step < 0) continue;
       const c = col(t);
@@ -987,6 +989,7 @@ export function Board3D({ desk, napkins, mode, runKey, heat, heatPlayers, heatMi
   }, [scene, heatKey]);
 
   const lay = scene?.lay ?? null;
+  const rows = rowsOf(desk.grid);
   const napkinSet = new Set(napkins);
   const heatMax = heat ? Math.max(1, ...heat) : 1;
   const endDelay = desk.steps * STEP_MS + 120;
@@ -1033,10 +1036,10 @@ export function Board3D({ desk, napkins, mode, runKey, heat, heatPlayers, heatMi
           </div>
           <div
             className="absolute grid"
-            style={{ left: view.grid.x, top: view.grid.y, width: view.grid.w, height: view.grid.h, gridTemplateColumns: `repeat(${W}, 1fr)`, gridTemplateRows: `repeat(${H}, 1fr)` }}
+            style={{ left: view.grid.x, top: view.grid.y, width: view.grid.w, height: view.grid.h, gridTemplateColumns: `repeat(${W}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)` }}
             onClick={mode.kind === 'intro' ? onSkipIntro : undefined}
           >
-            {Array.from({ length: W * H }, (_, t) => {
+            {Array.from({ length: W * rows }, (_, t) => {
               const isFree = lay.free.has(t);
               const label = napkinSet.has(t) ? 'napkin' : isFree ? 'empty' : tileName(desk.grid[t]);
               const h = heat?.[t] ?? 0;

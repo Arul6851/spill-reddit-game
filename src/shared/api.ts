@@ -5,6 +5,9 @@ export type DeskKind = 'plain' | 'two-cups' | 'late-cup';
 /** The puzzle a player may see before a scored attempt. Never holds the answer. */
 export type PublicDesk = Puzzle & { id: string; kind: DeskKind };
 
+/** A daily post's three desks, in play order. Each is longer than the one before. */
+export const LEVEL_NAMES = ['your desk', 'the big desk', 'the boardroom table'] as const;
+
 export type Sign = {
   /** Days since the cat got the laptop. */
   daysSince: number;
@@ -55,6 +58,18 @@ export type ResultPayload = {
   shared: boolean;
 };
 
+/** One desk of a post. A daily post has three, a player's desk post has one. */
+export type LevelInit = {
+  desk: PublicDesk;
+  /** How every layout on this desk scores. It is not the answer: it feeds the rarity line of a practice round. */
+  odds: { hist: number[]; total: number; bestCount: number };
+  /** Players on this desk so far and how many saved the laptop. */
+  players: number;
+  laptopPercent: number;
+  /** Present when the player already has a scored attempt on this desk. */
+  result: ResultPayload | null;
+};
+
 export type InitResponse = {
   type: 'init';
   postId: string;
@@ -67,25 +82,24 @@ export type InitResponse = {
   today: number;
   /** For example "Deadline day". */
   dayTitle: string;
-  desk: PublicDesk;
-  /** Players on this desk so far and how many saved the laptop, for the feed card. */
-  players: number;
-  laptopPercent: number;
+  /** The post's desks in play order. A desk opens once the one before it has a scored attempt. */
+  levels: LevelInit[];
   loggedIn: boolean;
   username: string | null;
   /** True the first time this player opens any Spill post. */
   firstVisit: boolean;
   sign: Sign;
   record: PlayerRecord | null;
-  /** Present when the player already has a scored attempt on this desk. */
-  result: ResultPayload | null;
   /** Link to the desk this player made today, if any. */
   madeToday: string | null;
   /** Link to today's daily post, when this post is another one and today's exists. */
   todayPost: string | null;
 };
 
-export type SubmitRequest = { napkins: number[] };
+/** `level` is the desk's place in `InitResponse.levels`. */
+export type SubmitRequest = { napkins: number[]; level: number };
+
+export type ShareRequest = { level: number };
 
 export type SubmitResponse =
   | { type: 'result'; result: ResultPayload }

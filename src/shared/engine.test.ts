@@ -1,7 +1,7 @@
 // The expectations from section 4 of SPILL_BRIEF.md. Run with `npm run test:unit`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { betterThanPercent, checkPlayerDesk, isValidLayout, simulate, solve } from './engine.ts';
+import { betterThanPercent, checkPlayerDesk, isValidLayout, rowsOf, simulate, solve } from './engine.ts';
 import type { Puzzle } from './engine.ts';
 
 const puzzle: Puzzle = {
@@ -63,4 +63,23 @@ void test('checkPlayerDesk accepts a fair desk and explains a bad one', () => {
   const walled = puzzle.grid.split('');
   for (const t of [13, 19, 27]) walled[t] = 'B';
   assert.match(reason(walled.join('')), /never gets to the cookie/);
+});
+
+void test('a longer desk plays by the same rules', () => {
+  // Nine rows: the puzzle above with two empty rows under it, and one more step.
+  const long: Puzzle = { grid: puzzle.grid + '.'.repeat(14), steps: 7, napkins: 4 };
+  assert.equal(rowsOf(long.grid), 9);
+  const o = simulate(long, [5, 11, 15, 17]);
+  assert.equal(o.wetAt.length, 63);
+  assert.equal(o.score, 11);
+  // With no napkins the coffee runs on into the eighth row at step 7, and stops short of the ninth.
+  const wet = simulate(long, []).wetAt;
+  assert.equal(wet[46], 6);
+  assert.equal(wet[53], 7);
+  assert.equal(wet[60], -1);
+  assert.equal(isValidLayout(long, [62]), true);
+  assert.equal(isValidLayout(long, [63]), false);
+  assert.throws(() => simulate({ grid: puzzle.grid + '.', steps: 6, napkins: 4 }, []));
+  // The editor still takes the standard desk only.
+  assert.equal(checkPlayerDesk(long.grid).ok, false);
 });

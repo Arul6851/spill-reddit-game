@@ -1,12 +1,14 @@
-import { betterThanPercent, checkPlayerDesk, isValidLayout, MAX_SCORE, simulate, TILES } from '../../shared/engine.ts';
+import { betterThanPercent, checkPlayerDesk, isValidLayout, MAX_SCORE, simulate } from '../../shared/engine.ts';
+import { LEVEL_NAMES } from '../../shared/api.ts';
 import type {
   InitResponse,
+  LevelInit,
   PlayerRecord,
   ResultPayload,
   Sign,
   TodayStats,
 } from '../../shared/api.ts';
-import { dayNumber, dayTitle, deskById, deskForDay, toPublicDesk } from './desk.ts';
+import { dayNumber, dayTitle, deskById, deskForDay, longDesksForDay, toPublicDesk } from './desk.ts';
 import type { Desk } from './desk.ts';
 
 /** The Redis calls Spill uses. The real `redis` from `@devvit/web/server` fits this. */
@@ -82,6 +84,15 @@ export async function loadDesk(store: Store, post: PostInfo): Promise<Desk> {
   return deskById(post.deskId) ?? deskForDay(post.day);
 }
 
+/**
+ * Every desk a post holds, in play order. A daily post has its own 7 by 7 desk, then the big desk
+ * and the boardroom table for the same day. A player's desk post has that one desk.
+ */
+export async function postDesks(store: Store, post: PostInfo): Promise<Desk[]> {
+  const first = await loadDesk(store, post);
+  return post.kind === 'community' ? [first] : [first, ...longDesksForDay(post.day)];
+}
+
 /** How a post names itself: "Day 12" or "u/name's desk". */
 export function postLabel(post: PostInfo): string {
   return post.kind === 'community' ? `u/${post.author ?? 'someone'}'s desk` : `Day ${post.day}`;
@@ -136,16 +147,19 @@ async function readAttempt(store: Store, deskId: string, userId: string): Promis
   return { attempt: JSON.parse(h.data) as Attempt, shared: h.shared === '1' };
 }
 
-async function buildResult(store: Store, desk: Desk, attempt: Attempt, shared: boolean, userId: string, today: number): Promise<ResultPayload> {
+/** What a caller has already read, so a post with three desks does not read it three times. */
+type Known = { stats?: Record<string, string>; sign?: Sign; user?: Record<string, string> | undefined };
+
+async function buildResult(store: Store, desk: Desk, attempt: Attempt, shared: boolean, userId: string, today: number, known: Known = {}): Promise<ResultPayload> {
   const outcome = simulate(desk, attempt.napkins);
   const [stats, heatHash, sign, user] = await Promise.all([
-    store.hGetAll(keys.stats(desk.id)),
+    known.stats ?? store.hGetAll(keys.stats(desk.id)),
     store.hGetAll(keys.heat(desk.id)),
-    readSign(store),
-    store.hGetAll(keys.user(userId)),
+    known.sign ?? readSign(store),
+    known.user ?? store.hGetAll(keys.user(userId)),
   ]);
   const heat: number[] = [];
-  for (let t = 0; t < TILES; t++) heat.push(num(heatHash?.[String(t)]));
+  for (let t = 0; t < desk.grid.length; t++) heat.push(num(heatHash?.[String(t)]));
   return {
     outcome,
     napkins: attempt.napkins,
@@ -171,18 +185,33 @@ export type LoadInput = {
 export async function loadInit(store: Store, input: LoadInput): Promise<InitResponse> {
   const today = dayNumber(input.now, input.offset);
   const post = await getPost(store, input.postId, today);
-  const desk = await loadDesk(store, post);
-  const [sign, stats, user, mine, made, todayPost] = await Promise.all([
+  const desks = await postDesks(store, post);
+  const userId = input.userId;
+  const [sign, user, made, todayPost, perDesk] = await Promise.all([
     readSign(store),
-    store.hGetAll(keys.stats(desk.id)),
-    input.userId ? store.hGetAll(keys.user(input.userId)) : Promise.resolve(undefined),
-    input.userId ? readAttempt(store, desk.id, input.userId) : Promise.resolve(null),
-    input.userId ? store.hGet(keys.made(input.userId), String(today)) : Promise.resolve(undefined),
+    userId ? store.hGetAll(keys.user(userId)) : Promise.resolve(undefined),
+    userId ? store.hGet(keys.made(userId), String(today)) : Promise.resolve(undefined),
     store.get(keys.dailyPost(today)),
+    Promise.all(
+      desks.map(async (desk) => {
+        const [stats, mine] = await Promise.all([store.hGetAll(keys.stats(desk.id)), userId ? readAttempt(store, desk.id, userId) : Promise.resolve(null)]);
+        return { desk, stats, mine };
+      })
+    ),
   ]);
   const record = toRecord(user, today);
-  const result = mine && input.userId ? await buildResult(store, desk, mine.attempt, mine.shared, input.userId, today) : null;
-  const general = todayStats(stats, 0);
+  const levels: LevelInit[] = await Promise.all(
+    perDesk.map(async ({ desk, stats, mine }) => {
+      const general = todayStats(stats, 0);
+      return {
+        desk: toPublicDesk(desk),
+        odds: { hist: desk.hist, total: desk.total, bestCount: desk.bestCount },
+        players: general.players,
+        laptopPercent: general.laptopPercent,
+        result: mine && userId ? await buildResult(store, desk, mine.attempt, mine.shared, userId, today, { stats, sign, user }) : null,
+      };
+    })
+  );
   return {
     type: 'init',
     postId: input.postId,
@@ -191,15 +220,12 @@ export async function loadInit(store: Store, input: LoadInput): Promise<InitResp
     day: post.day,
     today,
     dayTitle: dayTitle(post.day),
-    desk: toPublicDesk(desk),
-    players: general.players,
-    laptopPercent: general.laptopPercent,
+    levels,
     loggedIn: Boolean(input.userId),
     username: input.username,
     firstVisit: !record,
     sign,
     record,
-    result,
     madeToday: made && made.startsWith('t3_') ? made : null,
     todayPost: todayPost && todayPost !== input.postId ? todayPost : null,
   };
@@ -209,6 +235,8 @@ export type SubmitInput = {
   postId: string;
   userId: string;
   napkins: unknown;
+  /** Which of the post's desks, counted from 0. Left out means the first. */
+  level?: unknown;
   now: number;
   offset: number;
 };
@@ -216,8 +244,13 @@ export type SubmitInput = {
 export async function submitAttempt(store: Store, input: SubmitInput): Promise<ResultPayload | { error: string }> {
   const today = dayNumber(input.now, input.offset);
   const post = await getPost(store, input.postId, today);
-  const desk = await loadDesk(store, post);
+  const desks = await postDesks(store, post);
+  const level = input.level === undefined ? 0 : input.level;
+  if (typeof level !== 'number' || !Number.isInteger(level) || level < 0 || level >= desks.length) return { error: 'That desk is not in this post.' };
+  const desk = desks[level]!;
   if (!isValidLayout(desk, input.napkins)) return { error: 'That layout is not allowed.' };
+  // Desks open in order: a longer desk needs a scored attempt on the one before it.
+  if (level > 0 && !(await readAttempt(store, desks[level - 1]!.id, input.userId))) return { error: 'Finish the desk before this one first.' };
   const napkins = input.napkins;
 
   const outcome = simulate(desk, napkins);
@@ -243,7 +276,8 @@ export async function submitAttempt(store: Store, input: SubmitInput): Promise<R
   if (outcome.laptopSaved) writes.push(store.hIncrBy(statsKey, 'laptopSaved', 1));
   if (perfect) writes.push(store.hIncrBy(statsKey, 'perfect', 1));
   for (const t of napkins) writes.push(store.hIncrBy(keys.heat(desk.id), String(t), 1));
-  writes.push(updateRecord(store, input.userId, attempt, perfect, post.kind === 'daily' && post.day === today ? today : null));
+  // Only today's 7 by 7 daily desk moves the streak. The longer desks and player desks count as plays.
+  writes.push(updateRecord(store, input.userId, attempt, perfect, post.kind === 'daily' && post.day === today && level === 0 ? today : null));
   await Promise.all(writes);
 
   return buildResult(store, desk, attempt, false, input.userId, today);
@@ -267,10 +301,20 @@ async function updateRecord(store: Store, userId: string, a: Attempt, perfect: b
   await store.hSet(keys.user(userId), next);
 }
 
-/** The share line. It never says where the napkins went. */
-export function shareText(post: PostInfo, r: ResultPayload): string {
+/**
+ * The share line for one desk of a post. It never says where the napkins went.
+ * `results` holds the player's result on every desk of the post, null where there is none yet.
+ * With more than one desk done it ends with the day total.
+ */
+export function shareText(post: PostInfo, level: number, results: (ResultPayload | null)[]): string {
+  const r = results[level];
+  if (!r) return '';
   const laptop = r.outcome.laptopSaved ? 'Laptop survived.' : 'The cat got the laptop.';
-  return `${postLabel(post)}: saved ${r.outcome.score} of ${r.outcome.maxScore}, better than ${r.rarity.betterThan}% of layouts. ${laptop}`;
+  const where = level > 0 ? `${postLabel(post)}, ${LEVEL_NAMES[level] ?? 'another desk'}` : postLabel(post);
+  const done = results.filter((x): x is ResultPayload => x !== null);
+  const sum = (f: (x: ResultPayload) => number) => done.reduce((n, x) => n + f(x), 0);
+  const total = done.length > 1 ? ` Day total: ${sum((x) => x.outcome.score)} of ${sum((x) => x.outcome.maxScore)}.` : '';
+  return `${where}: saved ${r.outcome.score} of ${r.outcome.maxScore}, better than ${r.rarity.betterThan}% of layouts. ${laptop}${total}`;
 }
 
 /** Records that the player shared this result, after the reply was posted. */

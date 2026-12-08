@@ -29,14 +29,14 @@ api.post('/submit', async (c) => {
   const { postId, userId } = context;
   if (!postId) return c.json<SubmitResponse>({ type: 'error', message: 'This only works inside a Spill post.' }, 400);
   if (!userId) return c.json<SubmitResponse>({ type: 'error', message: 'Log in to make it count.' }, 401);
-  let body: { napkins?: unknown };
+  let body: { napkins?: unknown; level?: unknown };
   try {
-    body = await c.req.json<{ napkins?: unknown }>();
+    body = await c.req.json<{ napkins?: unknown; level?: unknown }>();
   } catch {
     return c.json<SubmitResponse>({ type: 'error', message: 'That layout is not allowed.' }, 400);
   }
   try {
-    const out = await submitAttempt(redis, { postId, userId, napkins: body.napkins, now: Date.now(), offset: await dayOffset() });
+    const out = await submitAttempt(redis, { postId, userId, napkins: body.napkins, level: body.level, now: Date.now(), offset: await dayOffset() });
     if ('error' in out) return c.json<SubmitResponse>({ type: 'error', message: out.error }, 400);
     // The result card waits for this response, so the flair gets 1.5 s at most.
     if (out.record.streak >= 1) await Promise.race([setStreakFlair(out.record.streak), new Promise((r) => setTimeout(r, 1500))]);
@@ -50,21 +50,30 @@ api.post('/submit', async (c) => {
 api.post('/share', async (c) => {
   const { postId, userId } = context;
   if (!postId || !userId) return c.json<ShareResponse>({ type: 'error', message: 'Log in to share.' }, 401);
+  // Which of the post's desks to share. No body means the first.
+  let level = 0;
+  try {
+    const body = await c.req.json<{ level?: unknown }>();
+    if (typeof body.level === 'number' && Number.isInteger(body.level)) level = body.level;
+  } catch {
+    // An empty body is fine.
+  }
   try {
     const offset = await dayOffset();
     const today = dayNumber(Date.now(), offset);
     const post = await getPost(redis, postId, today);
     const init = await loadInit(redis, { postId, userId, username: null, now: Date.now(), offset });
-    if (!init.result) return c.json<ShareResponse>({ type: 'error', message: 'Spill first, then share.' }, 400);
-    if (init.result.shared) return c.json<ShareResponse>({ type: 'shared' });
+    const mine = init.levels[level];
+    if (!mine?.result) return c.json<ShareResponse>({ type: 'error', message: 'Spill first, then share.' }, 400);
+    if (mine.result.shared) return c.json<ShareResponse>({ type: 'shared' });
     const api = redditApi();
     const pinned = await ensurePinnedComment(redis, api, postId, resultsCommentText(post));
     await reddit.submitComment({
       id: pinned as `t1_${string}`,
-      text: shareText(post, init.result),
+      text: shareText(post, level, init.levels.map((l) => l.result)),
       runAs: 'USER',
     });
-    await markShared(redis, post.deskId, userId);
+    await markShared(redis, mine.desk.id, userId);
     return c.json<ShareResponse>({ type: 'shared' });
   } catch (error) {
     console.error(`[spill] share failed for ${postId}`, error);
